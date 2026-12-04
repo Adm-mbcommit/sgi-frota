@@ -125,6 +125,41 @@ function Shell({ title, sub, children, plain, noPeriod }: {
 const byCo = <T extends { company: string }>(l: T[], co: string) => (co ? l.filter((x) => x.company === co) : l);
 
 /* ---------- gráfico de barras agrupadas (entradas × saídas) ---------- */
+/** Barras empilhadas: o que sai de cada conta em cada mês (Vencido primeiro). */
+function StackChart({ rows, cols }: { rows: { month: string | null; label: string; byGroup: Record<string, number>; total: number }[]; cols: string[] }) {
+  const groups = [cols[0], cols[1]].filter(Boolean) as string[];
+  const segs = (r: (typeof rows)[number]) => [...groups.map((g) => r.byGroup[g] ?? 0), r.total - groups.reduce((t, g) => t + (r.byGroup[g] ?? 0), 0)];
+  const colors = ['var(--c1)', 'var(--c2)', 'var(--c3)'];
+  const names = [...groups.map((g) => g.replace(/^Banco /, '')), 'Outras contas'];
+  const W = 760, H = 240, L = 58, B = 28, T = 12, R = 8, cw = W - L - R, ch = H - T - B;
+  const max = Math.max(1, ...rows.map((r) => r.total));
+  const p = Math.pow(10, Math.floor(Math.log10(max)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * p).find((v) => max / v <= 5) ?? p * 10;
+  const top = Math.ceil(max / step) * step;
+  const gw = cw / Math.max(1, rows.length), bw = Math.min(56, gw * 0.62);
+  const grid: number[] = []; for (let v = 0; v <= top; v += step) grid.push(v);
+  const y = (v: number) => T + ch - (v / top) * ch;
+  if (!rows.length) return <div className="note">Nada a pagar no período.</div>;
+  return (
+    <>
+      <div className="legend">{names.map((n, i) => <span key={n}><i style={{ background: colors[i] }} />{n}</span>)}</div>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Saídas por mês e por conta">
+        {grid.map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="var(--line)" /><text x={L - 6} y={y(v) + 4} textAnchor="end" fontSize="11" fill="var(--muted)">{short(v)}</text></g>)}
+        {rows.map((r, i) => {
+          const x = L + gw * i + (gw - bw) / 2;
+          let acc = 0;
+          const s = segs(r);
+          return <g key={r.label}>
+            <title>{`${r.month ? monthLabel(r.month) : 'Vencido'}: ${rs(r.total)}\n` + names.map((n, j) => `${n}: ${rs(s[j])}`).join('\n')}</title>
+            {s.map((v, j) => { if (v <= 0) return null; const y1 = y(acc + v), h = y(acc) - y1; acc += v; return <rect key={j} x={x} y={y1} width={bw} height={Math.max(0, h - 1.5)} rx={j === s.length - 1 || s.slice(j + 1).every((z) => z <= 0) ? 3 : 0} fill={colors[j]} />; })}
+            <text x={x + bw / 2} y={H - 9} textAnchor="middle" fontSize="11.5" fontWeight={r.month ? 400 : 700} fill={r.month ? 'var(--muted)' : 'var(--bad)'}>{r.month ? monthLabel(r.month) : 'Vencido'}</text>
+          </g>;
+        })}
+      </svg>
+    </>
+  );
+}
+
 function PairChart({ rows, a, b }: { rows: { label: string; a: number; b: number; title?: string }[]; a: string; b: string }) {
   const W = 760, H = 250, L = 58, B = 28, T = 16, R = 8, cw = W - L - R, ch = H - T - B;
   const max = Math.max(1, ...rows.flatMap((r) => [r.a, r.b]));
@@ -167,7 +202,7 @@ const money0 = (v?: number) => (v ? 'R$ ' + nf(v, 0) : '');
 
 export function FinPainel() {
   return (
-    <Shell title="Financeiro — Resumo Executivo" sub="Contas a pagar e a receber com os dados do Mais Controle. Os quadros seguem a empresa e o período de vencimento escolhidos.">
+    <Shell title="Resumo executivo" sub="Financeiro · contas a pagar e a receber do Mais Controle, pela empresa e pelo período escolhidos.">
       {(d, co, r, per) => {
         const pay = byCo(d.payables, co), rec = byCo(d.receivables, co);
         const k = keyIndicators(pay, rec, d.history, d.base, per, co);
@@ -193,30 +228,27 @@ export function FinPainel() {
         ];
         return <>
           <div className="kpis">
-            <Kpi label="Em aberto no período" value={rs(k.total)} note={`${nf(k.totalN)} parcelas`} />
-            <Kpi label="Vencido" value={rs(k.overdue)} note={`${nf(k.overdueN)} parcelas`} />
-            <Kpi label="Vence hoje" value={rs(k.today)} note={`${nf(k.todayN)} parcelas`} />
-            <Kpi label="Próximos 7 dias" value={rs(k.next7)} note={`${nf(k.next7N)} parcelas`} />
-            <Kpi label="A receber no período" value={rs(k.receivable)} note={`vencido ${rs(k.receivableOverdue)}`} />
+            <Kpi tone="dark" label="A pagar no período" value={rs(k.total)} note={`${nf(k.totalN)} parcelas`} />
+            <Kpi tone="bad" label="Vencido" value={rs(k.overdue)} note={delta(k.overdue, prev?.overdue, r.previous?.day) ?? `${nf(k.overdueN)} parcelas sem baixa`} />
+            <Kpi label="A receber no período" value={rs(k.receivable)} note={`${rs(k.receivableOverdue)} vencido`} />
+            {co ? <Kpi label="Próximos 7 dias" value={rs(k.next7)} note={`${nf(k.next7N)} parcelas`} />
+              : <Kpi label="Obras acima do orçado" value={nf(d.global.jobsOverBudget)} note={<Link to="/financeiro/obras">Ver saúde das obras →</Link>} />}
           </div>
 
-          <h2>Números-chave</h2>
-          <div className="panel"><div className="tw"><table>
-            <thead><tr><th>Indicador</th><th className="n">Valor</th><th className="n">Parcelas</th><th>Observação</th></tr></thead>
-            <tbody>{keyRows.map(([l, v, n, o, b]) => <tr key={l}><td style={{ whiteSpace: 'pre' }}>{b ? <b>{l}</b> : l}</td><td className="n">{b ? <b>{rs(v)}</b> : rs(v)}</td><td className="n">{n == null ? '' : nf(n)}</td><td className="note">{o}</td></tr>)}</tbody>
-          </table></div></div>
-
-          <h2>Calendário mensal por conta (o que sai de cada banco)</h2>
-          <div className="panel"><div className="tw"><table>
-            <thead><tr><th>Período</th>{cols.map((c) => <th key={c} className="n">{c.replace(/^Banco /, '')}</th>)}<th className="n">Total</th><th className="n">Acumulado</th><th className="n">% da média paga</th></tr></thead>
-            <tbody>
-              {months.map((m) => <tr key={m.label} className={m.month ? '' : 'fin-row-bad'}>
-                <td>{m.month ? monthLabel(m.month) : <b>Vencido</b>}</td>{cols.map((c) => <td key={c} className="n">{money0(m.byGroup[c])}</td>)}
-                <td className="n"><b>{money0(m.total)}</b></td><td className="n">{money0(m.cumulative)}</td><td className="n">{pct(m.pctAvg)}</td></tr>)}
-              <tr className="fin-row-tot"><td><b>Total</b></td>{cols.map((c) => <td key={c} className="n"><b>{money0(months.reduce((t, m) => t + (m.byGroup[c] ?? 0), 0))}</b></td>)}<td className="n"><b>{money0(k.total)}</b></td><td /><td /></tr>
-            </tbody>
-          </table></div>
-          <div className="note">Pela data de vencimento. Os meses distantes parecem leves porque compras e medições futuras ainda não foram lançadas.</div></div>
+          <div className="fin-grid">
+            <section className="panel fin-wide">
+              <div className="fin-ph"><h3>Saídas por mês e por banco</h3><span className="note">pela data de vencimento</span></div>
+              <StackChart rows={months.slice(0, 8)} cols={cols} />
+            </section>
+            <section className="panel">
+              <div className="fin-ph"><h3>Números-chave</h3></div>
+              <dl className="fin-keys">
+                {keyRows.slice(1).map(([l, v, n, o]) => <div key={l} title={o || undefined}>
+                  <dt>{l.trim().replace(/^dos quais em cartão de crédito$/, 'Vencido em cartão').replace(' (sem hoje)', '').replace(' com vencimento no período', '').replace(' pagos no período', '')}</dt>
+                  <dd className={/Juros|^Vencido$/.test(l) && v ? 'bad' : ''}>{rs(v)}{n != null && n > 0 ? <small>{nf(n)} parc.</small> : null}</dd></div>)}
+              </dl>
+            </section>
+          </div>
 
           <h2>Agenda semanal: pagamentos às terças e quintas</h2>
           <div className="panel"><div className="tw" style={{ maxHeight: 520, overflow: 'auto' }}><table>
@@ -230,6 +262,18 @@ export function FinPainel() {
             </tbody>
           </table></div>
           <div className="note">Cada conta é paga na última terça ou quinta antes do vencimento (ou no próprio dia). Vencidos não entram aqui: estão no quadro de cima.</div></div>
+
+          <h2>Calendário mensal por conta (o que sai de cada banco)</h2>
+          <div className="panel"><div className="tw"><table>
+            <thead><tr><th>Período</th>{cols.map((c) => <th key={c} className="n">{c.replace(/^Banco /, '')}</th>)}<th className="n">Total</th><th className="n">Acumulado</th><th className="n">% da média paga</th></tr></thead>
+            <tbody>
+              {months.map((m) => <tr key={m.label} className={m.month ? '' : 'fin-row-bad'}>
+                <td>{m.month ? monthLabel(m.month) : <b>Vencido</b>}</td>{cols.map((c) => <td key={c} className="n">{money0(m.byGroup[c])}</td>)}
+                <td className="n"><b>{money0(m.total)}</b></td><td className="n">{money0(m.cumulative)}</td><td className="n">{pct(m.pctAvg)}</td></tr>)}
+              <tr className="fin-row-tot"><td><b>Total</b></td>{cols.map((c) => <td key={c} className="n"><b>{money0(months.reduce((t, m) => t + (m.byGroup[c] ?? 0), 0))}</b></td>)}<td className="n"><b>{money0(k.total)}</b></td><td /><td /></tr>
+            </tbody>
+          </table></div>
+          <div className="note">Pela data de vencimento. Os meses distantes parecem leves porque compras e medições futuras ainda não foram lançadas.</div></div>
 
           {!co && <>
             <h2>Resumo por empresa</h2>

@@ -23,8 +23,8 @@ export function PeriodPicker() {
   return <div className="tools per"><DateRangePicker value={period} onChange={setPeriod} /></div>;
 }
 
-export const Kpi = ({ label, value, note }: { label: string; value: ReactNode; note?: string }) => (
-  <div className="kpi"><small>{label}</small><b>{value}</b>{note && <em>{note}</em>}</div>
+export const Kpi = ({ label, value, note, tone }: { label: string; value: ReactNode; note?: ReactNode; tone?: 'bad' | 'dark' }) => (
+  <div className={'kpi' + (tone ? ' ' + tone : '')}><small>{label}</small><b>{value}</b>{note && <em>{note}</em>}</div>
 );
 
 export function Loading({ q }: { q: { isLoading: boolean; error: unknown } }) {
