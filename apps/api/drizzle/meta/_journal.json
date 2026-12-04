@@ -120,6 +120,13 @@
       "when": 1795805309706,
       "tag": "0016_crlvs_2026",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796390178311,
+      "tag": "0017_financeiro",
+      "breakpoints": true
     }
   ]
 }

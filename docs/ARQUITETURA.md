@@ -15,7 +15,7 @@ Em servidor próprio (alternativa): Caddy (HTTPS) → nginx (web) → API Fastif
 O SGI Matias Brasil é dividido em módulos, um por setor (Frota, e depois Administrativo, RH…).
 No front, cada módulo é declarado em `apps/web/src/modules.ts` (nome, caminho e menu) e tem as rotas em
 `/<módulo>/...`. O menu lateral mostra Início e os setores; o setor aberto mostra as suas telas recuadas, e setores com `soon: true` aparecem como "em breve". A tela de Início (`pages/Inicio.tsx`) tem um cartão por setor.
-Usuários, Minha conta, **Minhas tarefas** e **Calendário** ficam fora dos módulos. As tarefas são pessoais: tabelas `personal_tasks`, `routine_items` e `routine_checks`, sempre filtradas por organização **e** usuário. A Frota tem o **Checklist periódico** (`pages/Checklist.tsx`, API `src/modules/inspections.ts`, tabelas `inspections` e `inspection_photos`, com as fotos guardadas no próprio banco). O Administrativo tem a tela de Certidões (`pages/Certidoes.tsx`, API `src/modules/certificates.ts`, tabelas `companies` e `certificates`). Na API, cada setor terá os seus arquivos em `src/modules/`
+Usuários, Minha conta, **Minhas tarefas** e **Calendário** ficam fora dos módulos. As tarefas são pessoais: tabelas `personal_tasks`, `routine_items` e `routine_checks`, sempre filtradas por organização **e** usuário. A Frota tem o **Checklist periódico** (`pages/Checklist.tsx`, API `src/modules/inspections.ts`, tabelas `inspections` e `inspection_photos`, com as fotos guardadas no próprio banco). O Administrativo tem a tela de Certidões (`pages/Certidoes.tsx`, API `src/modules/certificates.ts`, tabelas `companies` e `certificates`). O **Financeiro** (`pages/Financeiro.tsx`, API `src/modules/finance.ts`, regras em `packages/core/src/financeiro.ts`, tabelas `finance_data`, `finance_accounts` e `finance_daily`) só aparece para o ADMIN (`roles` no `modules.ts`). Na API, cada setor terá os seus arquivos em `src/modules/`
 e as suas tabelas, sempre com `organization_id`.
 
 ## Decisões
@@ -99,3 +99,18 @@ Em vez de uma conta de serviço do Google, um Apps Script do próprio dono da pl
 
 As chaves `sync*` de `settings` são internas e não aparecem em `GET /settings`.
 Gerar nova chave invalida a anterior; *Desligar* apaga o hash.
+
+## Financeiro: envio da planilha do Mais Controle
+
+A planilha "Mais Controle - Modelo API" (Google Planilhas) é carregada pela API para Relatórios do Mais Controle
+(script "carregamento_dados", função `fetchDataFromAPI`). Um segundo arquivo de Apps Script na própria planilha
+(`SGI.gs`, gerado em Financeiro → Sincronização, `apps/web/src/lib/fin-sync-script.ts`) lê as 8 abas e envia ao SGI
+um JSON comprimido (gzip) em `POST /api/v1/finance/sync`, com a chave no cabeçalho `X-Sync-Token`
+(hash em `settings.finSyncTokenHash`). Gatilhos: dias úteis às 7h, 10h e 16h (Brasília).
+Com `SGI_ATUALIZAR_DO_MAIS_CONTROLE = true` (só depois de contratar o plano horário da API), o script roda
+`fetchDataFromAPI` antes de enviar.
+
+A API guarda só o último envio (`finance_data.raw`, ~1–2 MB comprimido) e o painel calculado (`result`).
+O painel é recalculado quando muda o dia (vencido/a vencer dependem da data-base) ou a tabela Contas × Empresa
+(`finance_accounts`). Cada cálculo grava o resumo do dia em `finance_daily` (cópia datada dos indicadores).
+Limite do corpo: 10 MB na API e 4,5 MB na Vercel; o envio comprimido fica bem abaixo disso.

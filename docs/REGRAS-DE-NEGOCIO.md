@@ -175,6 +175,36 @@ ano com 2 dígitos = 20xx). Sem data no nome (falência), a API lê o texto do P
 vale o de vencimento mais tarde, e só substitui o SGI se vencer **depois** do que já está gravado (um arquivo antigo
 esquecido na pasta não desfaz uma renovação). Arquivos que não são CND (balanço, cartão CNPJ) são ignorados.
 
+## Financeiro (planilha do Mais Controle)
+
+Regras em `packages/core/src/financeiro.ts`, portadas do `painel_data.py` validado com a usuária em dez/2026
+(teste `packages/core/test/financeiro.test.ts`). Data-base = hoje (São Paulo).
+
+- **A pagar em aberto**: linhas de Lançamentos cuja chave (`id_lancamento`, `numero_parcela`) não está em Pagamentos.
+  Há rateio: o mesmo lançamento aparece em várias linhas (uma por obra/item) e todas contam.
+- **A receber em aberto**: Faturamentos cuja chave (`id_faturamento`, `numero_parcela`) não está em Recebimentos.
+- **Situação**: Vencido (vencimento antes da data-base), Vence hoje, A vencer. "Vencido" nos totais e na coluna
+  "Vencido" das tabelas mês a mês inclui o que vence hoje.
+- **Agenda (pagamentos às terças e quintas)**: cada parcela vai para a terça ou quinta anterior ao vencimento
+  (recuo dom 3, seg 4, ter 0, qua 1, qui 0, sex 1, sáb 2); o que cairia antes da data-base vai para a data-base.
+- **Empresa pela conta bancária**: Banco Unicred e contas com "Matias 26" → Matias 26; Banco Sicoob Empreendimentos e
+  contas com "Matias 44" → Matias 44; contas com "Diego" → Diego Rafael Brasil; demais → **A identificar**.
+  A tela Contas × Empresa grava outra empresa para a conta (`finance_accounts`), que vence a regra.
+- **Tipo de fornecedor**: Empreiteiro = categoria com "Mão de Obra" ou "Funcionários Obra" e parcela ≥ R$ 200;
+  Material = categoria de materiais; Outros.
+- **Forma de pagamento** da parcela em aberto: a do último pagamento do mesmo lançamento; sem nenhum, "Cartão de
+  crédito" se a conta é de cartão, senão "Não informada".
+- **Fluxo de caixa**: a receber (entradas) e a pagar (saídas) em aberto por mês de vencimento, "Em atraso" (antes do
+  mês corrente) + 12 meses. Só o que já está lançado: o "a faturar" das obras não entra.
+- **Obras**: orçado = soma das linhas "Etapa" de Itens Orçamento (custo e preço); comprometido = pago + a pagar da obra;
+  a faturar = preço − faturado; etapas atrasadas = etapas do Cronograma com fim planejado antes da data-base e sem fim
+  realizado. Lista as obras em andamento ou a iniciar e as demais com contas em aberto; obras "[Obra Modelo]" ficam fora.
+- **Datas e números da planilha**: aceita `AAAA-MM-DD` e `DD/MM/AAAA`; números `1500`, `167591,23` ou `1.234,56`.
+
+Números de referência do relatório de 03/12/2026 (para conferir o primeiro envio): a pagar em aberto R$ 6.088.956,88
+(1.484 parcelas); vencido R$ 269.399,15 (203 parcelas); a receber R$ 1.211.937,88 (R$ 230.758,01 vencido);
+6 obras com custo acima do orçado.
+
 ## Conferência com o artefato original
 
 O teste de paridade rodou o `compute()` do artefato e o `@sgi/core` sobre o mesmo snapshot

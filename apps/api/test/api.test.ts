@@ -494,4 +494,40 @@ d('API', () => {
     expect((await call('DELETE', '/inspections/' + insp.id, admin)).statusCode).toBe(204);
     expect((await call('GET', '/inspection-photos/' + ph.json().id, admin)).statusCode).toBe(404);
   });
+  it('financeiro: recebe a planilha comprimida, calcula o painel, define a empresa da conta e só o admin vê', async () => {
+    const { gzipSync } = await import('node:zlib');
+    expect((await call('GET', '/finance', admin)).json()).toMatchObject({ empty: true });
+    expect((await call('GET', '/finance', reader)).statusCode).toBe(403);
+    expect((await call('POST', '/finance/sync/token', reader)).statusCode).toBe(403);
+    const { token } = (await call('POST', '/finance/sync/token', admin)).json();
+    const tabs = {
+      'Obras': [['id', 'nome', 'status_obra'], [1, 'Escola A', 'Em Andamento']],
+      'Lançamentos': [['id_lancamento', 'id_obra', 'fornecedor', 'conta_bancaria', 'categoria', 'numero_parcela', 'valor_parcela', 'data_vencimento'],
+        ['10', '1', 'Madeireira', 'Banco Inter', 'Materiais', '1', '1.500,50', '2020-01-10'], ['10', '1', 'Madeireira', 'Banco Inter', 'Materiais', '2', '100', '2020-02-10']],
+      'Pagamentos': [['id_lancamento', 'numero_parcela', 'data_pagamento', 'valor_pago', 'conta_bancaria'], ['10', '2', '2020-02-10', '100', 'Banco Inter']],
+      'Faturamentos': [['id_faturamento', 'numero_parcela', 'valor_parcela', 'data_vencimento', 'conta_bancaria'], ['5', '1', '2000', '2099-01-01', 'Banco Unicred']],
+      'Recebimentos': [['id_faturamento', 'numero_parcela', 'valor_recebido']],
+    };
+    const send = (body: Buffer, t = token) => app.inject({ method: 'POST', url: '/api/v1/finance/sync', headers: { 'x-sync-token': t, 'content-type': 'application/octet-stream' }, payload: body });
+    const gz = gzipSync(JSON.stringify({ tabs, updatedAt: '04/12/2026 07:00' }));
+    expect((await send(gz, 'sgi_invalida_invalida_invalida')).statusCode).toBe(401);
+    expect((await send(gzipSync(JSON.stringify({ tabs: { Obras: tabs.Obras } })))).statusCode).toBe(400);
+    const r = await send(gz);
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ updated: true, payables: 1, receivables: 1 });
+    expect((await send(gz)).json()).toMatchObject({ unchanged: true });
+    let f = (await call('GET', '/finance', admin)).json();
+    expect(f.sheetUpdatedAt).toBe('04/12/2026 07:00');
+    expect(f.data.payables[0]).toMatchObject({ value: 1500.5, status: 'Vencido', company: 'A identificar', job: 'Escola A' });
+    expect(f.data.accounts.find((a: { account: string }) => a.account === 'Banco Inter')).toMatchObject({ company: 'A identificar', defined: false });
+    expect((await call('PUT', '/finance/accounts', reader, { account: 'Banco Inter', company: 'Matias 44' })).statusCode).toBe(403);
+    expect((await call('PUT', '/finance/accounts', admin, { account: 'Banco Inter', company: 'Matias 44' })).statusCode).toBe(200);
+    f = (await call('GET', '/finance', admin)).json();
+    expect(f.data.payables[0].company).toBe('Matias 44');
+    expect(f.data.accounts.find((a: { account: string }) => a.account === 'Banco Inter')).toMatchObject({ company: 'Matias 44', defined: true });
+    expect(f.companies).toContain('Matias 44');
+    await call('PUT', '/finance/accounts', admin, { account: 'Banco Inter', company: null });
+    expect((await call('GET', '/finance', admin)).json().data.payables[0].company).toBe('A identificar');
+    expect((await call('GET', '/finance/sync', admin)).json()).toMatchObject({ configured: true });
+  });
 });
