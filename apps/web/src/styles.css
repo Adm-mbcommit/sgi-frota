@@ -253,7 +253,7 @@ button.day-item.sel{outline:2px solid var(--accent)}
 .dr-field:hover,.dr-field.open{border-color:var(--accent)}
 .dr-field:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .dr-arrow{color:var(--muted)}
-.dr-pop{position:absolute;z-index:50;top:calc(100% + 6px);left:0;display:flex;gap:0;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.28);overflow:hidden}
+.dr-pop{position:absolute;z-index:50;top:calc(100% + 6px);left:0;display:flex;gap:0;background:color-mix(in srgb,var(--surface) 96%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.28);overflow:hidden}
 .dr-presets{display:flex;flex-direction:column;gap:2px;padding:12px 8px;border-right:1px solid var(--line);min-width:128px}
 .dr-preset{all:unset;cursor:pointer;font-size:12.5px;padding:7px 10px;border-radius:6px;color:var(--fg)}
 .dr-preset:hover{background:color-mix(in srgb,var(--accent) 14%,transparent)}
@@ -455,3 +455,14 @@ dialog.insp-dialog{width:min(820px,96vw);max-height:92vh;overflow:auto}
   .insp-seg button{flex:1;padding:8px 6px}
   .insp-card{flex-direction:column}.insp-thumb,.insp-thumb img{width:100%;height:160px}
 }
+
+/* Financeiro: barra de filtros flutuante (empresa + período de vencimento) */
+.fin-bar{position:sticky;top:8px;z-index:20;display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px;margin:4px 0 14px;padding:10px 14px;
+  background:color-mix(in srgb,var(--accent) 9%,color-mix(in srgb,var(--surface) 82%,transparent));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.16)}
+.fin-bar-f{display:flex;flex-direction:column;gap:3px}
+.fin-bar-f>label,.fin-bar-f>span.l{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.fin-bar-base{margin-left:auto;font-size:12px;color:var(--muted);align-self:center}
+.fin-row-bad td{background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.fin-row-tot td{border-top:2px solid var(--line)}
+@media (max-width:700px){.fin-bar{top:56px}.fin-bar-base{margin-left:0}}

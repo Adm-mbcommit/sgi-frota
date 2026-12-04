@@ -7,9 +7,10 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  cashFlow, financeSummary, monthlyPivot, overdueSuppliers, paymentAgenda, UNKNOWN_COMPANY,
-  type FinanceData, type FinanceSummary, type FlowMonth, type Payable, type Receivable,
+  addMonths, cashFlow, paymentAgenda, companySummary, dueIn, financeSummary, groupColumns, keyIndicators, monthlyByAccount, monthlyPivot, overdueSuppliers,
+  UNKNOWN_COMPANY, weeklyAgenda, type FinanceData, type FinanceSummary, type FinPeriod, type FlowMonth, type Payable, type Receivable,
 } from '@sgi/core';
+import { DateRangePicker, type Range } from '../components/DateRange';
 import { api, apiUrl } from '../lib/api';
 import { fd, fdt, nf, rs } from '../lib/format';
 import { useAuth } from '../lib/auth';
@@ -48,13 +49,47 @@ const short = (v: number) => {
 const statusChip = (s: string) => <span className={'chip ' + (s === 'Vencido' ? 'bad' : s === 'Vence hoje' ? 'warn' : '')}>{s}</span>;
 
 /** Moldura comum: cabeçalho, filtro de empresa, aviso de contas sem empresa e estado vazio. */
-function Shell({ title, sub, children, plain }: { title: string; sub: string; plain?: boolean; children: (d: FinanceData, co: string, r: FinanceResponse) => ReactNode }) {
+/* ---------- período (vencimento), guardado no navegador ---------- */
+const PER_KEY = 'sgi.fin.period';
+const endOfMonth = (iso: string) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7), 0)).toISOString().slice(0, 10);
+const plusDays = (iso: string, n: number) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + n)).toISOString().slice(0, 10);
+/** Vencimento mais antigo em aberto (para o período começar nos vencidos, como o "total até o horizonte" da planilha). */
+const oldestDue = (d: FinanceData) => d.payables.reduce((m, p) => (p.due && p.due < m ? p.due : m), plusDays(d.base, -1));
+const defaultPeriod = (d: FinanceData): FinPeriod => ({ from: oldestDue(d), to: endOfMonth(addMonths(d.base, 6)) });
+/** Atalhos do calendário: sempre a partir dos vencidos (como a planilha), até o horizonte escolhido. */
+function shortcuts(d: FinanceData): [string, Range][] {
+  const o = oldestDue(d), b = d.base, next = addMonths(b.slice(0, 8) + '01', 1);
+  const last = d.payables.reduce((m, p) => (p.due && p.due > m ? p.due : m), b);
+  return [
+    ['Só os vencidos', { from: o, to: plusDays(b, -1) }],
+    ['Até daqui 7 dias', { from: o, to: plusDays(b, 7) }],
+    ['Até daqui 30 dias', { from: o, to: plusDays(b, 30) }],
+    ['Até o fim do mês', { from: o, to: endOfMonth(b) }],
+    ['Só o mês que vem', { from: next, to: endOfMonth(next) }],
+    ['Até o fim do ano', { from: o, to: b.slice(0, 4) + '-12-31' }],
+    ['Próximos 6 meses', { from: o, to: endOfMonth(addMonths(b, 6)) }],
+    ['Tudo em aberto', { from: o, to: last }],
+  ];
+}
+function usePeriodFilter(d?: FinanceData) {
+  const [saved, setSaved] = useState<FinPeriod | null>(() => { try { const v = JSON.parse(localStorage.getItem(PER_KEY) ?? 'null'); return v?.from && v?.to ? v : null; } catch { return null; } });
+  const period = saved ?? (d ? defaultPeriod(d) : { from: '', to: '' });
+  return [period, (v: FinPeriod | null) => { if (v) localStorage.setItem(PER_KEY, JSON.stringify(v)); else localStorage.removeItem(PER_KEY); setSaved(v); }] as const;
+}
+
+/** Moldura comum: cabeçalho, barra de filtros flutuante (empresa e período), aviso de contas sem empresa e estado vazio. */
+function Shell({ title, sub, children, plain, noPeriod }: {
+  title: string; sub: string; plain?: boolean; noPeriod?: boolean;
+  children: (d: FinanceData, co: string, r: FinanceResponse, p: FinPeriod) => ReactNode;
+}) {
   const q = useFinance();
   const [co, setCo] = useCompanyFilter();
   const r = q.data;
   const d = r?.data;
+  const [period, setPeriod] = usePeriodFilter(d);
   const options = useMemo(() => (d ? [...new Set([...d.payables.map((p) => p.company), ...d.receivables.map((x) => x.company)])].sort() : []), [d]);
   const unknown = d?.accounts.filter((a) => a.company === UNKNOWN_COMPANY && (a.payable || a.receivable || a.paid12m)) ?? [];
+  const isDefault = d && period.from === defaultPeriod(d).from && period.to === defaultPeriod(d).to;
   return (
     <>
       <Header title={title} sub={sub}
@@ -65,17 +100,23 @@ function Shell({ title, sub, children, plain }: { title: string; sub: string; pl
         <p className="note">Importe a planilha ou o relatório do Mais Controle, ou ligue o envio automático, em <Link to="/financeiro/sincronizacao">Financeiro → Importação</Link>.</p>
       </div>}
       {d && <>
-        {!plain && <div className="tools per" style={{ alignItems: 'center' }}>
-          <label className="note" htmlFor="fin-co">Empresa</label>
-          <select id="fin-co" value={options.includes(co) ? co : ''} onChange={(e) => setCo(e.target.value)}>
-            <option value="">Todas as empresas</option>{options.map((o) => <option key={o}>{o}</option>)}
-          </select>
+        {!plain && <div className="fin-bar" role="search" aria-label="Filtros do Financeiro">
+          <label className="fin-bar-f"><span>Empresa</span>
+            <select value={options.includes(co) ? co : ''} onChange={(e) => setCo(e.target.value)}>
+              <option value="">Todas as empresas</option>{options.map((o) => <option key={o}>{o}</option>)}
+            </select>
+          </label>
+          {!noPeriod && <div className="fin-bar-f"><span>Vencimento</span>
+            <DateRangePicker value={period} onChange={setPeriod} shortcuts={shortcuts(d)} futureMuted={false} />
+          </div>}
+          {!noPeriod && !isDefault && <button className="btn sm" onClick={() => setPeriod(null)} title="Volta para: dos vencidos até daqui 6 meses">Limpar período</button>}
+          <span className="fin-bar-base">Hoje: <b>{fd(d.base)}</b></span>
         </div>}
         {!plain && unknown.length > 0 && <div className="banner" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
           <span><b>{unknown.length} conta{unknown.length > 1 ? 's' : ''} sem empresa</b> ({unknown.slice(0, 3).map((a) => a.account).join(', ')}{unknown.length > 3 ? '…' : ''}): os valores delas aparecem como "{UNKNOWN_COMPANY}".</span>
           <Link className="btn sm" to="/financeiro/contas">Definir empresa</Link>
         </div>}
-        {children(d, options.includes(co) ? co : '', r!)}
+        {children(d, options.includes(co) ? co : '', r!, period)}
       </>}
     </>
   );
@@ -119,52 +160,157 @@ const delta = (now: number, before?: number, day?: string) => {
   return `${now > before ? '+' : '−'} ${rs(Math.abs(now - before))} desde ${fd(day).slice(0, 5)}`;
 };
 
-/* ---------- Painel ---------- */
+/* ---------- Painel (Resumo Executivo da planilha de análise) ---------- */
+const perLabel = (p: FinPeriod) => `${fd(p.from)} a ${fd(p.to)}`;
+const pct = (v: number | null) => (v == null ? '' : nf(v * 100, 0) + '%');
+const money0 = (v?: number) => (v ? 'R$ ' + nf(v, 0) : '');
+
 export function FinPainel() {
   return (
-    <Shell title="Financeiro" sub="Contas a pagar e a receber, fluxo de caixa e obras, com os dados do Mais Controle.">
-      {(d, co, r) => {
+    <Shell title="Financeiro — Resumo Executivo" sub="Contas a pagar e a receber com os dados do Mais Controle. Os quadros seguem a empresa e o período de vencimento escolhidos.">
+      {(d, co, r, per) => {
         const pay = byCo(d.payables, co), rec = byCo(d.receivables, co);
-        const s = financeSummary(pay, rec, d.base);
+        const k = keyIndicators(pay, rec, d.history, d.base, per, co);
         const prev = co ? undefined : r.previous?.summary;
+        const cols = groupColumns(pay.filter((x) => dueIn(x.due, per, d.base)));
+        const months = monthlyByAccount(pay, d.base, per, cols, k.avgPaid3m);
+        const agenda = weeklyAgenda(pay, d.base, per, cols);
+        const late = overdueSuppliers(pay.filter((x) => dueIn(x.due, per, d.base))).slice(0, 15);
         const flow = cashFlow(pay, rec, d.base);
-        const hist = d.history.map((h) => ({ month: h.month, paid: co ? h.byCompany[co]?.paid ?? 0 : h.paid, received: co ? h.byCompany[co]?.received ?? 0 : h.received }));
+        const hist = d.history.filter((h) => h.month >= per.from.slice(0, 7) || per.from.slice(0, 7) > d.base.slice(0, 7))
+          .map((h) => ({ month: h.month, paid: co ? h.byCompany[co]?.paid ?? 0 : h.paid, received: co ? h.byCompany[co]?.received ?? 0 : h.received }));
+        const keyRows: [string, number, number | null, string, boolean?][] = [
+          [`Total em aberto com vencimento no período`, k.total, k.totalN, perLabel(per), true],
+          ['Vencido', k.overdue, k.overdueN, delta(k.overdue, prev?.overdue, r.previous?.day) ?? 'Venceu antes de hoje e segue sem baixa'],
+          ['   dos quais em cartão de crédito', k.overdueCard, k.overdueCardN, 'Provavelmente faturas pagas sem baixa'],
+          ['Vence hoje', k.today, k.todayN, ''],
+          ['Próximos 7 dias (sem hoje)', k.next7, k.next7N, ''],
+          ['Próximos 30 dias (sem hoje)', k.next30, k.next30N, ''],
+          ['Média mensal paga', k.avgPaid3m, null, 'Últimos 3 meses fechados. Referência da capacidade de pagamento'],
+          ['Pago no período', k.paidInPeriod, null, 'Pela data do pagamento, nos meses do período'],
+          ['Juros e multas pagos no período', k.interest, null, 'Custo de atrasos já pago'],
+          ['A receber com vencimento no período', k.receivable, null, `dos quais vencido: ${rs(k.receivableOverdue)}`],
+        ];
         return <>
-          <h2>Hoje ({fd(d.base)})</h2>
           <div className="kpis">
-            <Kpi label="A pagar em aberto" value={rs(s.payable)} note={`${nf(s.payableN)} parcelas`} />
-            <Kpi label="A pagar vencido (inclui hoje)" value={rs(s.overdue)} note={delta(s.overdue, prev?.overdue, r.previous?.day) ?? `${nf(s.overdueN)} parcelas`} />
-            <Kpi label="Próximos 7 dias" value={rs(s.next7)} />
-            <Kpi label="A pagar no mês" value={rs(s.thisMonth)} />
-            <Kpi label="A receber em aberto" value={rs(s.receivable)} />
-            <Kpi label="A receber vencido" value={rs(s.receivableOverdue)} note={`${nf(s.receivableOverdueN)} faturas`} />
-            <Kpi label="Saldo das contas lançadas (12 meses)" value={rs(s.balance12m)} note="a receber − a pagar" />
+            <Kpi label="Em aberto no período" value={rs(k.total)} note={`${nf(k.totalN)} parcelas`} />
+            <Kpi label="Vencido" value={rs(k.overdue)} note={`${nf(k.overdueN)} parcelas`} />
+            <Kpi label="Vence hoje" value={rs(k.today)} note={`${nf(k.todayN)} parcelas`} />
+            <Kpi label="Próximos 7 dias" value={rs(k.next7)} note={`${nf(k.next7N)} parcelas`} />
+            <Kpi label="A receber no período" value={rs(k.receivable)} note={`vencido ${rs(k.receivableOverdue)}`} />
           </div>
+
+          <h2>Números-chave</h2>
+          <div className="panel"><div className="tw"><table>
+            <thead><tr><th>Indicador</th><th className="n">Valor</th><th className="n">Parcelas</th><th>Observação</th></tr></thead>
+            <tbody>{keyRows.map(([l, v, n, o, b]) => <tr key={l}><td style={{ whiteSpace: 'pre' }}>{b ? <b>{l}</b> : l}</td><td className="n">{b ? <b>{rs(v)}</b> : rs(v)}</td><td className="n">{n == null ? '' : nf(n)}</td><td className="note">{o}</td></tr>)}</tbody>
+          </table></div></div>
+
+          <h2>Calendário mensal por conta (o que sai de cada banco)</h2>
+          <div className="panel"><div className="tw"><table>
+            <thead><tr><th>Período</th>{cols.map((c) => <th key={c} className="n">{c.replace(/^Banco /, '')}</th>)}<th className="n">Total</th><th className="n">Acumulado</th><th className="n">% da média paga</th></tr></thead>
+            <tbody>
+              {months.map((m) => <tr key={m.label} className={m.month ? '' : 'fin-row-bad'}>
+                <td>{m.month ? monthLabel(m.month) : <b>Vencido</b>}</td>{cols.map((c) => <td key={c} className="n">{money0(m.byGroup[c])}</td>)}
+                <td className="n"><b>{money0(m.total)}</b></td><td className="n">{money0(m.cumulative)}</td><td className="n">{pct(m.pctAvg)}</td></tr>)}
+              <tr className="fin-row-tot"><td><b>Total</b></td>{cols.map((c) => <td key={c} className="n"><b>{money0(months.reduce((t, m) => t + (m.byGroup[c] ?? 0), 0))}</b></td>)}<td className="n"><b>{money0(k.total)}</b></td><td /><td /></tr>
+            </tbody>
+          </table></div>
+          <div className="note">Pela data de vencimento. Os meses distantes parecem leves porque compras e medições futuras ainda não foram lançadas.</div></div>
+
+          <h2>Agenda semanal: pagamentos às terças e quintas</h2>
+          <div className="panel"><div className="tw" style={{ maxHeight: 520, overflow: 'auto' }}><table>
+            <thead><tr><th>Semana</th><th>Dia</th>{cols.map((c) => <th key={c} className="n">{c.replace(/^Banco /, '')}</th>)}<th className="n">Total do dia</th><th className="n">Total da semana</th><th className="n">Acumulado</th></tr></thead>
+            <tbody>
+              {agenda.map((a) => <tr key={a.day} className={a.urgent ? 'fin-row-bad' : ''}>
+                <td>{fd(a.week).slice(0, 5)}</td><td>{a.urgent ? <b>Hoje ({weekday(a.day)} {fd(a.day).slice(0, 5)})</b> : `${weekday(a.day)} ${fd(a.day).slice(0, 5)}`}</td>
+                {cols.map((c) => <td key={c} className="n">{money0(a.byGroup[c])}</td>)}
+                <td className="n"><b>{money0(a.total)}</b></td><td className="n">{a.weekTotal != null && <b>{money0(a.weekTotal)}</b>}</td><td className="n">{money0(a.cumulative)}</td></tr>)}
+              {!agenda.length && <tr><td colSpan={cols.length + 5}>Nada a vencer no período.</td></tr>}
+            </tbody>
+          </table></div>
+          <div className="note">Cada conta é paga na última terça ou quinta antes do vencimento (ou no próprio dia). Vencidos não entram aqui: estão no quadro de cima.</div></div>
+
+          {!co && <>
+            <h2>Resumo por empresa</h2>
+            <div className="panel"><div className="tw"><table>
+              <thead><tr><th>Empresa</th><th className="n">Em aberto no período</th><th className="n">Vencido</th><th className="n">Vence hoje</th><th className="n">Próx. 7 dias</th><th className="n">Próx. 30 dias</th><th className="n">A receber</th><th className="n">A receber vencido</th></tr></thead>
+              <tbody>{companySummary(d.payables, d.receivables, d.base, per).map((c) => <tr key={c.company}>
+                <td>{c.company === UNKNOWN_COMPANY ? <Link to="/financeiro/contas">{c.company}</Link> : c.company}</td>
+                <td className="n"><b>{rs(c.total)}</b></td><td className="n">{rs(c.overdue)}</td><td className="n">{rs(c.today)}</td><td className="n">{rs(c.next7)}</td><td className="n">{rs(c.next30)}</td>
+                <td className="n">{rs(c.receivable)}</td><td className="n">{rs(c.receivableOverdue)}</td></tr>)}</tbody>
+            </table></div>
+            <div className="note">Separadas pela conta bancária (tela Contas × Empresa).</div></div>
+          </>}
+
+          <MonthlyTables pay={pay} base={d.base} per={per} />
+
+          <h2>Fornecedores vencidos</h2>
+          <div className="panel"><div className="tw"><table>
+            <thead><tr><th>Fornecedor</th><th className="n">Parcelas</th><th className="n">Mais antiga</th><th className="n">Valor</th></tr></thead>
+            <tbody>
+              {late.map((x) => <tr key={x.supplier}><td>{x.supplier}</td><td className="n">{nf(x.count)}</td><td className="n">{fd(x.oldest)} ({x.maxDaysLate} d)</td><td className="n">{rs(x.value)}</td></tr>)}
+              {!late.length && <tr><td colSpan={4}>Nenhum fornecedor vencido no período. 🎉</td></tr>}
+            </tbody>
+          </table></div><div className="note">Os 15 maiores. A lista completa está em <Link to="/financeiro/pagar">A pagar</Link>.</div></div>
+
           {!co && <>
             <h2>Obras e comercial</h2>
             <div className="kpis">
               <Kpi label="A faturar (obras em andamento)" value={'R$ ' + short(d.global.toInvoice)} note="orçamento de venda − faturado" />
               <Kpi label="Obras acima do orçado" value={nf(d.global.jobsOverBudget)} note={`de ${nf(d.jobs.length)} obras acompanhadas`} />
-              <Kpi label="Média paga por mês" value={rs(d.global.avgPaid3m)} note="últimos 3 meses fechados" />
-              <Kpi label="Juros e multas pagos" value={rs(d.global.interest12m)} note="últimos 12 meses" />
               <Kpi label="Propostas aguardando o cliente" value={'R$ ' + short(d.global.proposalsDelivered)} note={`${nf(d.global.proposalsDeliveredN)} proposta${d.global.proposalsDeliveredN === 1 ? '' : 's'}`} />
             </div>
           </>}
+
           <h2>Fluxo de caixa projetado — próximos 12 meses</h2>
           <div className="panel">
             <PairChart a="Entradas (a receber)" b="Saídas (a pagar)" rows={flow.map((f) => ({ label: f.month === 'atrasado' ? 'atraso' : monthLabel(f.month), title: f.label, a: f.inflow, b: f.outflow }))} />
             <FlowTable flow={flow} />
-            <div className="note">Só o que já está lançado no Mais Controle. Entradas ainda não faturadas (o "a faturar" das obras) não entram.</div>
+            <div className="note">Só o que já está lançado no Mais Controle (não segue o período). Entradas ainda não faturadas não entram.</div>
           </div>
-          <h2>Pago × recebido — últimos 24 meses</h2>
+          <h2>Pago × recebido por mês</h2>
           <div className="panel">
-            <PairChart a="Recebido" b="Pago" rows={hist.map((h) => ({ label: monthLabel(h.month), a: h.received, b: h.paid }))} />
-            {co && <div className="note">Pelo filtro de empresa, conforme a conta bancária de cada pagamento e recebimento.</div>}
+            {hist.length ? <PairChart a="Recebido" b="Pago" rows={hist.map((h) => ({ label: monthLabel(h.month), a: h.received, b: h.paid }))} /> : <div className="note">Sem pagamentos nos meses do período.</div>}
+            <div className="note">Últimos 24 meses, a partir do início do período.</div>
           </div>
         </>;
       }}
     </Shell>
   );
+}
+
+/* ---------- tabelas mês a mês (categoria, obra, conta, forma) ---------- */
+const DIMS: [string, string, (p: Payable) => string][] = [
+  ['categoria', 'Categoria', (p) => p.category], ['obra', 'Obra', (p) => p.job], ['conta', 'Conta bancária', (p) => p.account],
+  ['forma', 'Forma de pagamento', (p) => p.method], ['fornecedor', 'Fornecedor', (p) => p.supplier], ['tipo', 'Tipo de fornecedor', (p) => p.kind],
+  ['empresa', 'Empresa', (p) => p.company],
+];
+function MonthlyTables({ pay, base, per }: { pay: Payable[]; base: string; per: FinPeriod }) {
+  const [dim, setDim] = useState('categoria');
+  const dd = DIMS.find((x) => x[0] === dim) ?? DIMS[0];
+  const list = pay.filter((x) => dueIn(x.due, per, base));
+  const start = (per.from > base ? per.from : base).slice(0, 7);
+  const n = Math.max(1, (+per.to.slice(0, 4) - +start.slice(0, 4)) * 12 + (+per.to.slice(5, 7) - +start.slice(5, 7)) + 1);
+  const pv = monthlyPivot(list, dd[2], start + '-01' > base ? start + '-01' : base, Math.min(n, 18));
+  const months = pv.months.filter((m) => m !== 'Depois' || pv.totals[m]);
+  return <>
+    <h2>Mês a mês</h2>
+    <div className="panel">
+      <div className="tools">{DIMS.slice(0, 4).map(([k, l]) => <button key={k} className={'btn sm' + (dim === k ? ' pri' : '')} onClick={() => setDim(k)}>Por {l.toLowerCase()}</button>)}
+        <select aria-label="Outros agrupamentos" value={DIMS.slice(0, 4).some((x) => x[0] === dim) ? '' : dim} onChange={(e) => e.target.value && setDim(e.target.value)}>
+          <option value="">Outros…</option>{DIMS.slice(4).map(([k, l]) => <option key={k} value={k}>Por {l.toLowerCase()}</option>)}
+        </select></div>
+      <div className="tw" style={{ maxHeight: 480, overflow: 'auto' }}><table>
+        <thead><tr><th>{dd[1]}</th>{months.map((m) => <th key={m} className="n">{monthLabel(m)}</th>)}<th className="n">Total</th></tr></thead>
+        <tbody>
+          {pv.rows.map((r) => <tr key={r.key}><td>{r.key}</td>{months.map((m) => <td key={m} className="n">{r.byMonth[m] ? nf(r.byMonth[m], 2) : ''}</td>)}<td className="n"><b>{nf(r.total, 2)}</b></td></tr>)}
+          <tr className="fin-row-tot"><td><b>Total</b></td>{months.map((m) => <td key={m} className="n"><b>{pv.totals[m] ? nf(pv.totals[m], 2) : ''}</b></td>)}<td className="n"><b>{nf(pv.total, 2)}</b></td></tr>
+        </tbody>
+      </table></div>
+      <div className="note">Parcelas com vencimento no período. "Vencido" inclui o que vence hoje.</div>
+    </div>
+  </>;
 }
 
 function FlowTable({ flow }: { flow: FlowMonth[] }) {
@@ -181,22 +327,14 @@ function FlowTable({ flow }: { flow: FlowMonth[] }) {
 }
 
 /* ---------- A pagar ---------- */
-const DIMS: [string, string, (p: Payable) => string][] = [
-  ['categoria', 'Categoria', (p) => p.category], ['obra', 'Obra', (p) => p.job], ['conta', 'Conta bancária', (p) => p.account],
-  ['forma', 'Forma de pagamento', (p) => p.method], ['fornecedor', 'Fornecedor', (p) => p.supplier], ['tipo', 'Tipo de fornecedor', (p) => p.kind],
-  ['empresa', 'Empresa', (p) => p.company],
-];
-
 export function FinPagar() {
-  const [dim, setDim] = useState('categoria');
   return (
     <Shell title="Contas a pagar" sub="Parcelas em aberto no Mais Controle. Pagamentos às terças e quintas.">
-      {(d, co) => {
-        const pay = byCo(d.payables, co);
+      {(d, co, _r, per) => {
+        const all = byCo(d.payables, co);
+        const pay = all.filter((x) => dueIn(x.due, per, d.base));
         const s = financeSummary(pay, [], d.base);
         const agenda = paymentAgenda(pay, 12);
-        const dd = DIMS.find((x) => x[0] === dim) ?? DIMS[0];
-        const pv = monthlyPivot(pay, dd[2], d.base, 6);
         const late = overdueSuppliers(pay);
         const cols: Col<Payable>[] = [
           { h: 'Vencimento', v: (p) => p.due, f: (p) => fd(p.due) },
@@ -208,10 +346,10 @@ export function FinPagar() {
         ];
         return <>
           <div className="kpis">
-            <Kpi label="A pagar em aberto" value={rs(s.payable)} note={`${nf(s.payableN)} parcelas`} />
+            <Kpi label="A pagar no período" value={rs(s.payable)} note={`${nf(s.payableN)} parcelas`} />
             <Kpi label="Vencido (inclui hoje)" value={rs(s.overdue)} note={`${nf(s.overdueN)} parcelas`} />
             <Kpi label="Próximos 7 dias" value={rs(s.next7)} />
-            <Kpi label="No mês" value={rs(s.thisMonth)} />
+            <Kpi label="Vence neste mês" value={rs(s.thisMonth)} />
           </div>
           <div className="two">
             <div><h2>Agenda de pagamentos (terças e quintas)</h2>
@@ -231,19 +369,8 @@ export function FinPagar() {
               </table></div></div>
             </div>
           </div>
-          <h2>Mês a mês</h2>
-          <div className="panel">
-            <div className="tools"><select aria-label="Agrupar por" value={dim} onChange={(e) => setDim(e.target.value)}>{DIMS.map(([k, l]) => <option key={k} value={k}>Por {l.toLowerCase()}</option>)}</select></div>
-            <div className="tw" style={{ maxHeight: 480, overflow: 'auto' }}><table>
-              <thead><tr><th>{dd[1]}</th>{pv.months.map((m) => <th key={m} className="n">{monthLabel(m)}</th>)}<th className="n">Total</th></tr></thead>
-              <tbody>
-                {pv.rows.map((r) => <tr key={r.key}><td>{r.key}</td>{pv.months.map((m) => <td key={m} className="n">{r.byMonth[m] ? nf(r.byMonth[m], 2) : ''}</td>)}<td className="n"><b>{nf(r.total, 2)}</b></td></tr>)}
-                <tr><td><b>Total</b></td>{pv.months.map((m) => <td key={m} className="n"><b>{pv.totals[m] ? nf(pv.totals[m], 2) : ''}</b></td>)}<td className="n"><b>{nf(pv.total, 2)}</b></td></tr>
-              </tbody>
-            </table></div>
-            <div className="note">"Vencido" inclui o que vence hoje. "Depois" soma os meses seguintes.</div>
-          </div>
-          <h2>Todas as parcelas em aberto</h2>
+          <MonthlyTables pay={all} base={d.base} per={per} />
+          <h2>Parcelas em aberto no período</h2>
           <div className="panel"><DataTable rows={pay} cols={cols} filter={{ label: 'Situação', v: (p) => p.status }} limit={500} maxh={600} /></div>
         </>;
       }}
@@ -255,8 +382,8 @@ export function FinPagar() {
 export function FinReceber() {
   return (
     <Shell title="Contas a receber" sub="Faturas emitidas no Mais Controle e ainda não recebidas.">
-      {(d, co) => {
-        const rec = byCo(d.receivables, co);
+      {(d, co, _r, per) => {
+        const rec = byCo(d.receivables, co).filter((x) => dueIn(x.due, per, d.base));
         const s = financeSummary([], rec, d.base);
         const clients = [...rec.reduce((m, r) => m.set(r.client, (m.get(r.client) ?? 0) + r.value), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
         const cols: Col<Receivable>[] = [
@@ -268,7 +395,7 @@ export function FinReceber() {
         ];
         return <>
           <div className="kpis">
-            <Kpi label="A receber em aberto" value={rs(s.receivable)} note={`${nf(rec.length)} faturas`} />
+            <Kpi label="A receber no período" value={rs(s.receivable)} note={`${nf(rec.length)} faturas`} />
             <Kpi label="Vencido" value={rs(s.receivableOverdue)} note={`${nf(s.receivableOverdueN)} faturas`} />
             {clients.slice(0, 3).map(([c, v]) => <Kpi key={c} label={c} value={rs(v)} />)}
           </div>

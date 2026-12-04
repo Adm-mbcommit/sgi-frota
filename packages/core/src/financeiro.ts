@@ -123,7 +123,7 @@ export interface Receivable {
   id: string; due: string | null; status: FinDueStatus; daysLate: number;
   client: string; description: string; job: string; invoice: string; account: string; company: string; value: number;
 }
-export interface MonthHistory { month: string; paid: number; received: number; balance: number; interest: number; byCompany: Record<string, { paid: number; received: number }> }
+export interface MonthHistory { month: string; paid: number; received: number; balance: number; interest: number; byCompany: Record<string, { paid: number; received: number; interest?: number }> }
 export interface JobHealth {
   job: string; status: string; budgetCost: number; paid: number; payable: number; committed: number; pctBudget: number | null;
   budgetPrice: number; invoiced: number; received: number; receivable: number; toInvoice: number | null; cashResult: number;
@@ -352,12 +352,13 @@ export function computeFinance(input: FinInput, base: string, overrides: Record<
     if (!h) hist.set(m, (h = { month: m, paid: 0, received: 0, balance: 0, interest: 0, byCompany: {} }));
     return h;
   };
-  const byCo = (h: MonthHistory, co: string) => (h.byCompany[co] ??= { paid: 0, received: 0 });
+  const byCo = (h: MonthHistory, co: string) => (h.byCompany[co] ??= { paid: 0, received: 0, interest: 0 });
   for (const p of PAY) {
     if (!p.paidAt) continue;
     const m = p.paidAt.slice(0, 7); if (m < firstMonth || m > lastMonth) continue;
     const h = month(m);
-    h.paid += p.paid; h.interest += p.interest; byCo(h, company(p.account)).paid += p.paid;
+    h.paid += p.paid; h.interest += p.interest;
+    const bc = byCo(h, company(p.account)); bc.paid += p.paid; bc.interest = (bc.interest ?? 0) + p.interest;
   }
   for (const r of REC) {
     if (!r.receivedAt) continue;
@@ -367,7 +368,7 @@ export function computeFinance(input: FinInput, base: string, overrides: Record<
   }
   const history = [...hist.values()].sort((a, b) => a.month.localeCompare(b.month)).map((h) => ({
     ...h, paid: r2(h.paid), received: r2(h.received), balance: r2(h.received - h.paid), interest: r2(h.interest),
-    byCompany: Object.fromEntries(Object.entries(h.byCompany).map(([k, v]) => [k, { paid: r2(v.paid), received: r2(v.received) }])),
+    byCompany: Object.fromEntries(Object.entries(h.byCompany).map(([k, v]) => [k, { paid: r2(v.paid), received: r2(v.received), interest: r2(v.interest ?? 0) }])),
   }));
 
   // ---- obras (pelo nome)
@@ -540,4 +541,107 @@ export function overdueSuppliers(pay: Payable[]): OverdueSupplier[] {
     m.set(p.supplier, s);
   }
   return [...m.values()].map((s) => ({ ...s, value: r2(s.value) })).sort((a, b) => b.value - a.value);
+}
+
+/* ---------- Resumo Executivo (mesmos quadros da planilha de análise de contas a pagar) ---------- */
+
+export interface FinPeriod { from: string; to: string }
+/** Vencimento dentro do período (sem vencimento conta como hoje). */
+export const dueIn = (due: string | null, p: FinPeriod, base: string) => { const d = due ?? base; return d >= p.from && d <= p.to; };
+
+/** Grupo da conta nos quadros por banco: todos os cartões juntos. */
+export const accountGroup = (account: string) => (/cart[aã]o/i.test(account) ? 'Cartões' : account || '(sem conta)');
+/** Colunas dos quadros por banco: os `n` grupos de maior valor e "Outras". */
+export function groupColumns(pay: Payable[], n = 5): string[] {
+  const m = new Map<string, number>();
+  for (const p of pay) add(m, accountGroup(p.account), p.value);
+  const top = [...m].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+  return top.length > n ? [...top.slice(0, n), 'Outras'] : top;
+}
+const colOf = (cols: string[], account: string) => { const g = accountGroup(account); return cols.includes(g) ? g : 'Outras'; };
+
+export interface KeyIndicators {
+  total: number; totalN: number; overdue: number; overdueN: number; overdueCard: number; overdueCardN: number;
+  today: number; todayN: number; next7: number; next7N: number; next30: number; next30N: number;
+  avgPaid3m: number; interest: number; paidInPeriod: number; receivable: number; receivableOverdue: number;
+}
+/**
+ * Números-chave (aba Resumo Executivo): totais das parcelas em aberto com vencimento no período,
+ * vencido (antes de hoje), cartão, hoje; próximos 7 e 30 dias contam a partir de amanhã (sem hoje).
+ */
+export function keyIndicators(pay: Payable[], rec: Receivable[], history: MonthHistory[], base: string, p: FinPeriod, company = ''): KeyIndicators {
+  const s = (l: Payable[]) => r2(l.reduce((t, x) => t + x.value, 0));
+  const inP = pay.filter((x) => dueIn(x.due, p, base));
+  const over = inP.filter((x) => x.status === 'Vencido');
+  const card = over.filter((x) => /cart[aã]o/i.test(x.account) || /cart[aã]o/i.test(x.method));
+  const today = pay.filter((x) => x.status === 'Vence hoje');
+  const n7 = pay.filter((x) => x.due && x.due > base && x.due <= addDays(base, 7));
+  const n30 = pay.filter((x) => x.due && x.due > base && x.due <= addDays(base, 30));
+  const val = (h: MonthHistory, k: 'paid' | 'interest') => (company ? h.byCompany[company]?.[k] ?? 0 : h[k]);
+  const closed = history.filter((h) => h.month < base.slice(0, 7)).slice(-3).map((h) => val(h, 'paid'));
+  const months = history.filter((h) => h.month >= p.from.slice(0, 7) && h.month <= p.to.slice(0, 7));
+  const recP = rec.filter((x) => dueIn(x.due, p, base));
+  return {
+    total: s(inP), totalN: inP.length, overdue: s(over), overdueN: over.length, overdueCard: s(card), overdueCardN: card.length,
+    today: s(today), todayN: today.length, next7: s(n7), next7N: n7.length, next30: s(n30), next30N: n30.length,
+    avgPaid3m: closed.length ? r2(closed.reduce((a, b) => a + b, 0) / closed.length) : 0,
+    interest: r2(months.reduce((t, h) => t + val(h, 'interest'), 0)), paidInPeriod: r2(months.reduce((t, h) => t + val(h, 'paid'), 0)),
+    receivable: r2(recP.reduce((t, x) => t + x.value, 0)), receivableOverdue: r2(recP.filter((x) => x.status === 'Vencido').reduce((t, x) => t + x.value, 0)),
+  };
+}
+
+export interface BankMonth { label: string; month: string | null; byGroup: Record<string, number>; total: number; cumulative: number; pctAvg: number | null }
+/** Calendário mensal por conta: "Vencido" + cada mês do período (a partir de hoje), com acumulado e % da média mensal paga. */
+export function monthlyByAccount(pay: Payable[], base: string, p: FinPeriod, cols: string[], avgPaid: number): BankMonth[] {
+  const list = pay.filter((x) => dueIn(x.due, p, base));
+  const rows: BankMonth[] = [{ label: 'Vencido', month: null, byGroup: {}, total: 0, cumulative: 0, pctAvg: null }];
+  const start = (p.from > base ? p.from : base).slice(0, 7), end = p.to.slice(0, 7);
+  for (let m = start; m <= end; m = addMonths(m + '-01', 1).slice(0, 7)) rows.push({ label: m, month: m, byGroup: {}, total: 0, cumulative: 0, pctAvg: null });
+  for (const x of list) {
+    const r = x.status === 'Vencido' ? rows[0] : rows.find((y) => y.month === (x.due ?? base).slice(0, 7));
+    if (!r) continue;
+    const g = colOf(cols, x.account);
+    r.byGroup[g] = (r.byGroup[g] ?? 0) + x.value; r.total += x.value;
+  }
+  let cum = 0;
+  return rows.map((r, i) => {
+    cum += r.total;
+    return { ...r, byGroup: Object.fromEntries(Object.entries(r.byGroup).map(([k, v]) => [k, r2(v)])), total: r2(r.total), cumulative: r2(cum), pctAvg: i && avgPaid ? r.total / avgPaid : null };
+  });
+}
+
+export interface AgendaDay { day: string; week: string; byGroup: Record<string, number>; count: number; total: number; weekTotal: number | null; cumulative: number; urgent: boolean }
+/**
+ * Agenda semanal (terças e quintas): cada parcela a vencer vai para o dia de pagamento (payDay); vencidos não entram.
+ * A 1ª linha ("urgente") é o que precisa sair hoje. Total da semana aparece no último dia de pagamento da semana.
+ */
+export function weeklyAgenda(pay: Payable[], base: string, p: FinPeriod, cols: string[]): AgendaDay[] {
+  const m = new Map<string, AgendaDay>();
+  for (const x of pay) {
+    if (x.status === 'Vencido' || !dueIn(x.due, p, base)) continue;
+    const d = x.payDay;
+    const wd = new Date(dayNumber(d) * 86_400_000).getUTCDay();
+    const r = m.get(d) ?? { day: d, week: addDays(d, -((wd + 6) % 7)), byGroup: {}, count: 0, total: 0, weekTotal: null, cumulative: 0, urgent: d === base };
+    const g = colOf(cols, x.account);
+    r.byGroup[g] = (r.byGroup[g] ?? 0) + x.value; r.total += x.value; r.count++;
+    m.set(d, r);
+  }
+  const days = [...m.values()].sort((a, b) => a.day.localeCompare(b.day));
+  let cum = 0;
+  return days.map((r, i) => {
+    cum += r.total;
+    const last = i === days.length - 1 || days[i + 1].week !== r.week;
+    const weekTotal = last ? days.filter((y) => y.week === r.week).reduce((t, y) => t + y.total, 0) : null;
+    return { ...r, byGroup: Object.fromEntries(Object.entries(r.byGroup).map(([k, v]) => [k, r2(v)])), total: r2(r.total), weekTotal: weekTotal == null ? null : r2(weekTotal), cumulative: r2(cum) };
+  });
+}
+
+export interface CompanyRow { company: string; total: number; overdue: number; today: number; next7: number; next30: number; receivable: number; receivableOverdue: number }
+/** Resumo por empresa (aba Resumo por Empresa): a pagar no período e a receber, separados pela conta bancária. */
+export function companySummary(pay: Payable[], rec: Receivable[], base: string, p: FinPeriod): CompanyRow[] {
+  const cos = [...new Set([...pay.map((x) => x.company), ...rec.map((x) => x.company)])].sort();
+  return cos.map((c) => {
+    const k = keyIndicators(pay.filter((x) => x.company === c), rec.filter((x) => x.company === c), [], base, p);
+    return { company: c, total: k.total, overdue: k.overdue, today: k.today, next7: k.next7, next30: k.next30, receivable: k.receivable, receivableOverdue: k.receivableOverdue };
+  }).sort((a, b) => b.total - a.total);
 }

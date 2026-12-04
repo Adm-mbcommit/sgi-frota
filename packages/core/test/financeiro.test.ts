@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apiTabsToInput, brDate, brNumber, cashFlow, companyOf, computeFinance, isPaymentsReport, parsePaymentsReport, financeSummary, monthlyPivot, overdueSuppliers, payDay, paymentAgenda, supplierKind, type FinTabs } from '../src/financeiro.js';
+import { accountGroup, companySummary, groupColumns, keyIndicators, monthlyByAccount, weeklyAgenda, apiTabsToInput, brDate, brNumber, cashFlow, companyOf, computeFinance, isPaymentsReport, parsePaymentsReport, financeSummary, monthlyPivot, overdueSuppliers, payDay, paymentAgenda, supplierKind, type FinTabs } from '../src/financeiro.js';
 
 const BASE = '2026-12-03'; // quinta-feira
 
@@ -107,7 +107,7 @@ describe('Financeiro', () => {
     expect(d.global).toMatchObject({ jobsOverBudget: 1, toInvoice: 40000, jobsInProgress: 1, proposalsDelivered: 50000.5, proposalsDeliveredN: 1, interest12m: 10 });
     expect(d.proposals).toHaveLength(1);
     expect(d.history.map((h) => [h.month, h.paid, h.received])).toEqual([['2026-11', 200, 10000], ['2026-12', 1500, 0]]);
-    expect(d.history[0].byCompany).toEqual({ 'A identificar': { paid: 200, received: 10000 } });
+    expect(d.history[0].byCompany).toEqual({ 'A identificar': { paid: 200, received: 10000, interest: 0 } });
     expect(d.accounts[0].company).toBe('A identificar');
     expect(d.accounts.find((a) => a.account === 'Banco Inter')).toMatchObject({ payable: 150, paid12m: 200, lastMove: '2026-11-15' });
   });
@@ -138,6 +138,25 @@ describe('Financeiro', () => {
     const k = apiTabsToInput(t).pay.map((p) => p.key);
     expect(new Set(k).size).toBe(k.length);
     expect(k[1]).toBe(k[0] + '#2');
+  });
+
+  it('Resumo Executivo: números-chave, calendário por conta, agenda semanal e resumo por empresa', () => {
+    const P = { from: '2026-11-01', to: '2027-01-31' };
+    const k = keyIndicators(d.payables, d.receivables, d.history, BASE, P);
+    // vencido 01/12 (1.500,50); hoje 03/12 (5.000); 06/12 (100 + 50); 14/01 (800)
+    expect(k).toMatchObject({ total: 7450.5, totalN: 5, overdue: 1500.5, overdueN: 1, today: 5000, todayN: 1, next7: 150, next30: 150, receivable: 50000, receivableOverdue: 20000, interest: 10, paidInPeriod: 1700 });
+    expect(keyIndicators(d.payables, d.receivables, d.history, BASE, { from: '2026-12-02', to: '2026-12-31' })).toMatchObject({ total: 5150, overdue: 0 });
+    expect(accountGroup('Cartão Matias 44')).toBe('Cartões');
+    const cols = groupColumns(d.payables, 2);
+    expect(cols).toEqual(['Banco Sicoob Empreendimentos', 'Banco Unicred', 'Outras']);
+    const m = monthlyByAccount(d.payables, BASE, P, cols, 1000);
+    expect(m.map((r) => [r.label, r.total, r.cumulative])).toEqual([['Vencido', 1500.5, 1500.5], ['2026-12', 5150, 6650.5], ['2027-01', 800, 7450.5]]);
+    expect(m[2].byGroup).toEqual({ Outras: 800 });
+    expect(m[1].pctAvg).toBeCloseTo(5.15);
+    const a = weeklyAgenda(d.payables, BASE, P, cols);
+    expect(a.map((r) => [r.day, r.total, r.urgent, r.weekTotal])).toEqual([['2026-12-03', 5150, true, 5150], ['2027-01-14', 800, false, 800]]);
+    const c = companySummary(d.payables, d.receivables, BASE, P);
+    expect(c.find((r) => r.company === 'Matias 26')).toMatchObject({ total: 1500.5, overdue: 1500.5, receivable: 30000 });
   });
 });
 

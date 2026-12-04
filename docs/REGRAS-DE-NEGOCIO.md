@@ -213,6 +213,23 @@ Números de referência do relatório de 03/12/2026 (para conferir o primeiro en
 (1.484 parcelas); vencido R$ 269.399,15 (203 parcelas); a receber R$ 1.211.937,88 (R$ 230.758,01 vencido);
 6 obras com custo acima do orçado.
 
+### Painel (Resumo Executivo)
+
+Mesmos quadros da aba "Resumo Executivo" da planilha de análise, filtrados por **empresa** e **período de vencimento**
+(barra flutuante no topo; o período fica guardado no navegador). Período padrão: da parcela vencida mais antiga até o fim
+do 6º mês seguinte. Parcela sem vencimento conta como vencendo hoje.
+
+- **Números-chave** (`keyIndicators`): total em aberto no período; vencido (antes de hoje), dos quais em conta de cartão;
+  vence hoje; próximos 7 e 30 dias (sem hoje); média mensal paga (3 últimos meses fechados); pago e juros/multas pagos nos
+  meses do período; a receber no período (e vencido).
+- **Calendário mensal por conta** (`monthlyByAccount`): linha "Vencido" + um mês por linha; colunas = as 5 contas de maior
+  valor no período (contas com "cartão" somam em "Cartões"), "Outras", total, acumulado e % da média mensal paga.
+- **Agenda semanal** (`weeklyAgenda`): dia de pagamento (terça/quinta, `payDay`) das parcelas a vencer; total do dia, da semana
+  (na última linha da semana) e acumulado. Vencidos ficam fora (estão no calendário). Hoje aparece destacado.
+- **Resumo por empresa** (`companySummary`), **Mês a mês** por categoria/obra/conta/forma e **Fornecedores vencidos**.
+- Fluxo de caixa projetado e pago × recebido não seguem o período.
+- Telas A pagar e A receber também seguem o período.
+
 ## Conferência com o artefato original
 
 O teste de paridade rodou o `compute()` do artefato e o `@sgi/core` sobre o mesmo snapshot
