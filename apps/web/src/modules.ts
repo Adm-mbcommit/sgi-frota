@@ -42,7 +42,7 @@ export const MODULES: AppModule[] = [
       { to: '', label: 'Painel' }, { to: 'pagar', label: 'A pagar' }, { to: 'receber', label: 'A receber' },
       { to: 'obras', label: 'Obras' }, { to: 'propostas', label: 'Propostas' },
       'Gestão',
-      { to: 'contas', label: 'Contas × Empresa', badge: 'fincontas' }, { to: 'sincronizacao', label: 'Sincronização' },
+      { to: 'contas', label: 'Contas × Empresa', badge: 'fincontas' }, { to: 'sincronizacao', label: 'Importação' },
     ],
   },
   { id: 'rh', name: 'RH', path: '/rh', about: 'Em preparação: vamos definir juntos o que este setor vai controlar.', soon: true, nav: [] },

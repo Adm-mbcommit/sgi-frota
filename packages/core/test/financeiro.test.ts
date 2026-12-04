@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brDate, brNumber, cashFlow, companyOf, computeFinance, financeSummary, monthlyPivot, overdueSuppliers, payDay, paymentAgenda, supplierKind, type FinTabs } from '../src/financeiro.js';
+import { apiTabsToInput, brDate, brNumber, cashFlow, companyOf, computeFinance, isPaymentsReport, parsePaymentsReport, financeSummary, monthlyPivot, overdueSuppliers, payDay, paymentAgenda, supplierKind, type FinTabs } from '../src/financeiro.js';
 
 const BASE = '2026-12-03'; // quinta-feira
 
@@ -67,7 +67,7 @@ describe('Financeiro', () => {
     expect(payDay('2026-11-20', BASE)).toBe(BASE); // vencido → data-base
   });
 
-  const d = computeFinance(tabs, BASE);
+  const d = computeFinance(apiTabsToInput(tabs), BASE);
 
   it('a pagar: parcelas sem baixa, com rateio', () => {
     expect(d.payables.map((p) => p.value)).toEqual([1500.5, 5000, 100, 50, 800]);
@@ -111,4 +111,33 @@ describe('Financeiro', () => {
     expect(d.accounts[0].company).toBe('A identificar');
     expect(d.accounts.find((a) => a.account === 'Banco Inter')).toMatchObject({ payable: 150, paid12m: 200, lastMove: '2026-11-15' });
   });
+
+  it('relatório "Financeiro - Pagamentos": mesma chave da planilha da API (importar os dois não duplica)', () => {
+    const H = ['Índice', 'Data de Competência', 'Data de Vencimento', 'Data de Pagamento', 'Valor da Parcela', 'Valor em Aberto', 'Valor Pago da Parcela', 'Juros / Multas', 'Descontos', 'Valor Total Pago',
+      'Fornecedor', 'Descrição', 'Número do Documento', 'Categoria', 'Condição de Pagamento', 'Forma de Pagamento', 'Conta Bancária', 'Obra'];
+    expect(isPaymentsReport(H)).toBe(true);
+    expect(isPaymentsReport(['id_lancamento', 'fornecedor'])).toBe(false);
+    const rows = [H,
+      ['1', '01/11/2026', '01/12/2026', '', 1500.5, 1500.5, 0, 0, 0, 0, 'Madeireira', 'tábuas', '', 'Materiais', '2/2 parcelas', 'Boleto', 'Banco Unicred', 'Escola A'],
+      ['2', '01/11/2026', '03/12/2026', '03/12/2026', 5000, 0, 5000, 20, 0, 5020, 'João Empreiteiro', 'medição 3', '', 'Mão de Obra Terceirizada', 'À Vista', 'Pix', 'Banco Sicoob Empreendimentos', '-'],
+      ['3', '01/11/2026', '20/12/2026', '', '300,00', '300,00', 0, 0, 0, 0, 'Loja Nova', 'parafusos', 'NF 9', 'Materiais', 'À Vista', '', 'Banco Inter', '-'],
+    ];
+    const rep = parsePaymentsReport(rows);
+    expect(rep).toHaveLength(3);
+    expect(rep[1]).toMatchObject({ paidAt: '2026-12-03', paid: 5020, interest: 20, job: '' });
+    const api = apiTabsToInput(tabs).pay;
+    // as duas primeiras linhas do relatório são parcelas que já vieram da planilha da API
+    expect(api.map((p) => p.key)).toContain(rep[0].key);
+    expect(api.map((p) => p.key)).toContain(rep[1].key);
+    expect(api.map((p) => p.key)).not.toContain(rep[2].key);
+    expect(() => parsePaymentsReport([['a', 'b']])).toThrow(/Financeiro - Pagamentos/);
+  });
+
+  it('rateio igual na mesma parcela ganha chaves diferentes', () => {
+    const t: FinTabs = { ...tabs, 'Lançamentos': [tabs['Lançamentos'][0], ['20', '1', 'X', 'y', '', 'Banco Inter', 'Materiais', '1', '10', '01/12/2026'], ['20', '1', 'X', 'y', '', 'Banco Inter', 'Materiais', '1', '10', '01/12/2026']] };
+    const k = apiTabsToInput(t).pay.map((p) => p.key);
+    expect(new Set(k).size).toBe(k.length);
+    expect(k[1]).toBe(k[0] + '#2');
+  });
 });
+

@@ -49,6 +49,7 @@ O sistema passou a se chamar **SGI Matias Brasil**, com um módulo por setor. Fr
       fluxo de caixa de 12 meses, pago × recebido de 24 meses, saúde das obras e propostas; filtro por empresa
 - [x] Financeiro: envio automático da planilha "Mais Controle - Modelo API" (Apps Script, dias úteis 7h/10h/16h)
 - [x] Financeiro: tela Contas × Empresa (definir a empresa das contas "A identificar")
+- [x] Financeiro: importação manual (planilha .xlsx ou relatório "Financeiro - Pagamentos"), parcelas guardadas no banco sem duplicar
 - [ ] Financeiro: contratar o plano horário da API do Mais Controle e ligar `SGI_ATUALIZAR_DO_MAIS_CONTROLE` no script
 - [ ] Financeiro: alertas (vencido novo, obra acima do orçado, cliente atrasado); comparação entre dias (Mudanças)
 - [ ] Financeiro v2: ciclo medição → faturamento → recebimento; previsão de entradas com o "a faturar"; resultado por empresa

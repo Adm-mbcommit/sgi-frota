@@ -14,6 +14,7 @@ import { api, apiUrl } from '../lib/api';
 import { fd, fdt, nf, rs } from '../lib/format';
 import { useAuth } from '../lib/auth';
 import { finSyncScript } from '../lib/fin-sync-script';
+import { gzipJson, readFinanceFile } from '../lib/fin-import';
 import { DataTable, Header, Kpi, Loading, type Col } from '../components/ui';
 
 interface FinanceResponse {
@@ -61,7 +62,7 @@ function Shell({ title, sub, children, plain }: { title: string; sub: string; pl
       <Loading q={q} />
       {r?.empty && <div className="panel" style={{ maxWidth: 680 }}>
         <p style={{ marginTop: 0 }}><b>Ainda não chegaram dados do Mais Controle.</b></p>
-        <p className="note">Ligue o envio automático da planilha em <Link to="/financeiro/sincronizacao">Financeiro → Sincronização</Link>. Leva uns 5 minutos.</p>
+        <p className="note">Importe a planilha ou o relatório do Mais Controle, ou ligue o envio automático, em <Link to="/financeiro/sincronizacao">Financeiro → Importação</Link>.</p>
       </div>}
       {d && <>
         {!plain && <div className="tools per" style={{ alignItems: 'center' }}>
@@ -401,7 +402,10 @@ export function FinSync() {
   const copy = async () => { try { await navigator.clipboard.writeText(script); setCopied(true); } catch { setCopied(false); } };
   return (
     <>
-      <Header title="Sincronização com o Mais Controle" sub={'A planilha "Mais Controle - Modelo API" envia os dados ao SGI sozinha, nos dias úteis às 7h, 10h e 16h.'} />
+      <Header title="Importação e sincronização" sub="Os dados do Mais Controle entram no SGI pelo envio automático da planilha ou importando o arquivo aqui. Cada parcela fica guardada uma vez só." />
+      <FinImportPanel />
+      <h2>Envio automático da planilha</h2>
+      <p className="note" style={{ marginTop: -4 }}>A planilha "Mais Controle - Modelo API" envia os dados ao SGI sozinha, nos dias úteis às 7h, 10h e 16h.</p>
       <Loading q={q} />
       {d && <div className="panel" style={{ maxWidth: 860 }}>
         <p style={{ marginTop: 0 }}>{d.configured ? <span className="chip ok">Ligada</span> : <span className="chip">Desligada</span>}{' '}
@@ -428,6 +432,60 @@ export function FinSync() {
           <textarea readOnly value={script} rows={10} style={{ width: '100%', marginTop: 8, fontFamily: 'monospace', fontSize: 12 }} onFocus={(e) => e.target.select()} />
         </>}
       </div>}
+    </>
+  );
+}
+
+interface KindStats { lidos: number; novos: number; alterados: number; iguais: number; removidos: number }
+interface FinImport { id: string; kind: string; fileName: string | null; at: string; stats: { pagar?: KindStats; receber?: KindStats } | null }
+const IMPORT_KIND: Record<string, string> = { FIN_SYNC: 'Envio automático', FIN_PLANILHA: 'Planilha (manual)', FIN_RELATORIO: 'Relatório Pagamentos (manual)' };
+const statsText = (s?: KindStats) => (s ? `${nf(s.novos)} novas · ${nf(s.alterados)} atualizadas · ${nf(s.iguais)} iguais${s.removidos ? ` · ${nf(s.removidos)} saíram do Mais Controle` : ''}` : '—');
+
+/** Importação manual: planilha da API (.xlsx) ou relatório "Financeiro - Pagamentos"; o arquivo é lido no navegador. */
+function FinImportPanel() {
+  const qc = useQueryClient();
+  const hist = useQuery({ queryKey: ['fin-imports'], queryFn: () => api<FinImport[]>('/finance/imports') });
+  const [step, setStep] = useState(''); const [err, setErr] = useState(''); const [last, setLast] = useState<FinImport['stats'] & { kind: string } | null>(null);
+  const run = async (file: File) => {
+    setErr(''); setLast(null);
+    try {
+      setStep('Lendo o arquivo…');
+      const payload = await readFinanceFile(file);
+      setStep(payload.format === 'planilha' ? 'Enviando a planilha completa…' : 'Enviando o relatório de pagamentos…');
+      const body = await gzipJson(payload);
+      const r = await api<FinImport['stats'] & { kind: string }>('/finance/import', { method: 'POST', body, headers: { 'content-type': 'application/octet-stream' } });
+      setLast(r);
+      await Promise.all([qc.invalidateQueries({ queryKey: ['finance'] }), qc.invalidateQueries({ queryKey: ['fin-imports'] })]);
+    } catch (e) { setErr((e as Error).message); }
+    finally { setStep(''); }
+  };
+  return (
+    <>
+      <h2>Importar arquivo</h2>
+      <div className="panel" style={{ maxWidth: 860 }}>
+        <p style={{ marginTop: 0 }} className="note">Aceita dois arquivos (.xlsx). O SGI reconhece qual é pelo conteúdo:</p>
+        <ul className="note" style={{ lineHeight: 1.6 }}>
+          <li><b>Planilha "Mais Controle - Modelo API"</b>: no Google Planilhas, <b>Arquivo → Fazer download → Microsoft Excel (.xlsx)</b>. Traz tudo (a pagar, a receber, obras, propostas). As parcelas que não estão mais nela saem do painel, mas continuam guardadas.</li>
+          <li><b>Relatório "Financeiro - Pagamentos"</b> exportado do Mais Controle em Excel. Traz só contas a pagar: acrescenta as parcelas novas e atualiza as que mudaram (pagas, vencimento, valor), sem apagar nada.</li>
+        </ul>
+        <p className="note">Pode importar o mesmo arquivo quantas vezes quiser: cada parcela é guardada uma vez só.</p>
+        <label className="btn pri" style={{ cursor: step ? 'wait' : 'pointer' }}>
+          {step || 'Escolher arquivo .xlsx'}
+          <input type="file" accept=".xlsx" hidden disabled={!!step} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void run(f); }} />
+        </label>
+        {err && <div className="err">{err}</div>}
+        {last && <div className="banner" style={{ marginTop: 12, background: 'var(--ok-bg)', color: 'var(--ok)' }}>
+          ✅ <b>{IMPORT_KIND[last.kind] ?? 'Importado'}</b>. A pagar: {statsText(last.pagar)}{last.receber && <> · A receber: {statsText(last.receber)}</>}.{' '}
+          <Link to="/financeiro">Ver o painel</Link>
+        </div>}
+      </div>
+      {!!hist.data?.length && <>
+        <h2>Últimas importações</h2>
+        <div className="panel" style={{ maxWidth: 1100 }}><div className="tw"><table>
+          <thead><tr><th>Quando</th><th>Origem</th><th>Arquivo</th><th>A pagar</th><th>A receber</th></tr></thead>
+          <tbody>{hist.data.map((h) => <tr key={h.id}><td>{fdt(h.at)}</td><td>{IMPORT_KIND[h.kind] ?? h.kind}</td><td>{h.fileName ?? ''}</td><td>{statsText(h.stats?.pagar)}</td><td>{statsText(h.stats?.receber)}</td></tr>)}</tbody>
+        </table></div></div>
+      </>}
     </>
   );
 }

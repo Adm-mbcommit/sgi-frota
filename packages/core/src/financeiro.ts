@@ -8,7 +8,8 @@
  * - Empresa pela conta bancária (regra padrão abaixo; a tela Contas × Empresa pode definir outra).
  * - Pagamentos só às terças e quintas: cada parcela vai para a terça ou quinta anterior ao vencimento;
  *   o que já venceu vai para a data-base.
- * Sem I/O: recebe as abas como matrizes (1ª linha = cabeçalho) e a data-base 'YYYY-MM-DD'.
+ * O SGI guarda cada parcela como um registro (PayRecord / RecRecord) com chave própria, para importar várias vezes
+ * (planilha da API ou relatório "Financeiro - Pagamentos") sem duplicar. Sem I/O.
  */
 import { addDays, addMonths, dayNumber } from './dates.js';
 
@@ -143,59 +144,207 @@ export interface FinanceData {
   counts: Record<string, number>;
 }
 
+/* ---------- registros (o que o SGI guarda no banco, um por linha de parcela) ---------- */
+
+/** Parcela a pagar (linha de Lançamentos, já com a baixa de Pagamentos, ou linha do relatório "Financeiro - Pagamentos"). */
+export interface PayRecord {
+  key: string; supplier: string; description: string; document: string; category: string;
+  competence: string | null; due: string | null; value: number;
+  /** Nome da obra ('' = sem obra). */
+  job: string; account: string; method: string; condition: string;
+  paidAt: string | null; paid: number; interest: number; discount: number;
+}
+/** Parcela a receber (Faturamentos, com a baixa de Recebimentos). */
+export interface RecRecord {
+  key: string; client: string; description: string; invoice: string; job: string; account: string;
+  due: string | null; value: number; receivedAt: string | null; received: number;
+}
+/** O que o cálculo do painel recebe: parcelas guardadas + abas de referência (Obras, Itens Orçamento, Cronograma, Propostas). */
+export interface FinInput { pay: PayRecord[]; rec: RecRecord[]; ref: FinTabs }
+export const FIN_REF_TABS = ['Obras', 'Itens Orçamento', 'Cronograma', 'Propostas'] as const;
+
+const normKey = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+/**
+ * Chave de uma parcela a pagar pelo conteúdo: fornecedor, descrição, documento, vencimento, valor e obra.
+ * É a mesma vinda da planilha da API ou do relatório "Financeiro - Pagamentos" (o relatório não traz o id do
+ * lançamento), então importar os dois não duplica. Linhas idênticas (rateio igual) ganham #2, #3…
+ */
+export const payKeyBase = (p: Omit<PayRecord, 'key'>) =>
+  [normKey(p.supplier), normKey(p.description), normKey(p.document), p.due ?? '', p.value.toFixed(2), normKey(p.job)].join('|');
+
+/** Dá a chave final a cada registro, numerando as repetições da mesma chave-base na mesma importação. */
+export function withKeys<T extends { key: string }>(list: Omit<T, 'key'>[], base: (x: Omit<T, 'key'>) => string): T[] {
+  const n = new Map<string, number>();
+  return list.map((x) => {
+    const b = base(x); const i = (n.get(b) ?? 0) + 1; n.set(b, i);
+    return { ...x, key: i === 1 ? b : `${b}#${i}` } as T;
+  });
+}
+
+/** Converte as abas da planilha da API em registros (parcela + baixa) e abas de referência. */
+export function apiTabsToInput(tabs: FinTabs): FinInput {
+  const L = tabRows(tabs, 'Lançamentos'), P = tabRows(tabs, 'Pagamentos'), F = tabRows(tabs, 'Faturamentos'), R = tabRows(tabs, 'Recebimentos');
+  const jobName = new Map<string, string>();
+  for (const o of tabRows(tabs, 'Obras')) jobName.set(idOf(o.id), txt(o.nome));
+  const job = (id: FinCell) => { const k = idOf(id); return k ? jobName.get(k) ?? '' : ''; };
+  const val = (r: Row, k: string) => brNumber(r[k]) ?? 0;
+
+  // ---- a pagar: cada linha de Lançamentos casa com uma linha de Pagamentos do mesmo (lançamento, parcela), de preferência da mesma obra
+  const pk = (r: Row) => idOf(r.id_lancamento) + '|' + idOf(r.numero_parcela);
+  const payGroups = new Map<string, Row[]>();
+  for (const p of P) { const k = pk(p); (payGroups.get(k) ?? payGroups.set(k, []).get(k)!).push(p); }
+  const lastMethod = new Map<string, { at: string; m: string }>();
+  for (const p of P) {
+    const id = idOf(p.id_lancamento), at = brDate(p.data_pagamento) ?? '', m = txt(p.forma_pagamento);
+    const cur = lastMethod.get(id);
+    if (m && (!cur || at >= cur.at)) lastMethod.set(id, { at, m });
+  }
+  const used = new Set<Row>();
+  const pay: Omit<PayRecord, 'key'>[] = [];
+  const fromPayment = (p: Row | undefined) => p
+    ? { paidAt: brDate(p.data_pagamento), paid: val(p, 'valor_pago'), interest: val(p, 'valor_juros_e_multa'), discount: val(p, 'valor_desconto'), method: txt(p.forma_pagamento) }
+    : null;
+  for (const l of L) {
+    const g = payGroups.get(pk(l));
+    let match: Row | undefined;
+    if (g) {
+      match = g.find((p) => !used.has(p) && idOf(p.id_obra) === idOf(l.id_obra)) ?? g.find((p) => !used.has(p));
+      if (match) used.add(match);
+    }
+    const b = fromPayment(match);
+    const groupPaidAt = g ? g.map((p) => brDate(p.data_pagamento)).filter(Boolean).sort().pop() ?? null : null;
+    pay.push({
+      supplier: txt(l.fornecedor), description: txt(l.descricao), document: txt(l.numero_documento), category: txt(l.categoria),
+      competence: brDate(l.data_competencia), due: brDate(l.data_vencimento), value: val(l, 'valor_parcela'), job: job(l.id_obra),
+      account: txt(l.conta_bancaria), condition: txt(l.condicao_pagamento),
+      method: b?.method || lastMethod.get(idOf(l.id_lancamento))?.m || '',
+      // parcela com baixa no grupo, mas sem linha de pagamento própria (rateio diferente): paga, sem valor (o valor está na outra linha)
+      paidAt: b?.paidAt ?? (g ? groupPaidAt ?? brDate(l.data_vencimento) : null),
+      paid: b?.paid ?? 0, interest: b?.interest ?? 0, discount: b?.discount ?? 0,
+    });
+  }
+  // pagamentos sem linha em Lançamentos: entram como parcelas pagas (para o histórico e as obras)
+  for (const p of P) {
+    if (used.has(p)) continue;
+    pay.push({
+      supplier: txt(p.fornecedor), description: txt(p.descricao), document: txt(p.numero_documento), category: txt(p.categoria),
+      competence: brDate(p.data_competencia), due: brDate(p.data_vencimento), value: val(p, 'valor_parcela'), job: job(p.id_obra),
+      account: txt(p.conta_bancaria), condition: txt(p.condicao_pagamento), method: txt(p.forma_pagamento),
+      paidAt: brDate(p.data_pagamento), paid: val(p, 'valor_pago'), interest: val(p, 'valor_juros_e_multa'), discount: val(p, 'valor_desconto'),
+    });
+  }
+
+  // ---- a receber
+  const rk = (r: Row) => idOf(r.id_faturamento) + '|' + idOf(r.numero_parcela);
+  const recGroups = new Map<string, Row[]>();
+  for (const r of R) { const k = rk(r); (recGroups.get(k) ?? recGroups.set(k, []).get(k)!).push(r); }
+  const usedR = new Set<Row>();
+  const rec: Omit<RecRecord, 'key'>[] = [];
+  const recIds: string[] = [];
+  for (const f of F) {
+    const g = recGroups.get(rk(f));
+    const m = g?.find((r) => !usedR.has(r));
+    if (m) usedR.add(m);
+    recIds.push(rk(f));
+    rec.push({
+      client: txt(f.cliente), description: txt(f.descricao), invoice: txt(f.numero_documento), job: job(f.id_obra), account: txt(f.conta_bancaria),
+      due: brDate(f.data_vencimento), value: val(f, 'valor_parcela'),
+      receivedAt: m ? brDate(m.data_recebimento) : g ? g.map((r) => brDate(r.data_recebimento)).filter(Boolean).sort().pop() ?? null : null,
+      received: m ? val(m, 'valor_recebido') : 0,
+    });
+  }
+  for (const r of R) {
+    if (usedR.has(r)) continue;
+    recIds.push(rk(r));
+    rec.push({
+      client: txt(r.cliente), description: txt(r.descricao), invoice: txt(r.numero_documento), job: job(r.id_obra), account: txt(r.conta_bancaria),
+      due: brDate(r.data_vencimento), value: 0, receivedAt: brDate(r.data_recebimento), received: val(r, 'valor_recebido'),
+    });
+  }
+  // chave pelo id do faturamento e da parcela (as faturas só vêm da planilha da API)
+  const n = new Map<string, number>();
+  const recKeyed: RecRecord[] = rec.map((x, i) => {
+    const b = 'F' + recIds[i]; const k = (n.get(b) ?? 0) + 1; n.set(b, k);
+    return { ...x, key: k === 1 ? b : `${b}#${k}` };
+  });
+
+  const ref: FinTabs = {};
+  for (const t of FIN_REF_TABS) if (tabs[t]) ref[t] = tabs[t];
+  return { pay: withKeys<PayRecord>(pay, payKeyBase), rec: recKeyed, ref };
+}
+
+/** Cabeçalho normalizado (sem acento, maiúsculas, sem espaços extras). */
+const normHead = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+const REPORT_COLS = { due: 'DATA DE VENCIMENTO', value: 'VALOR DA PARCELA', supplier: 'FORNECEDOR', description: 'DESCRICAO' };
+
+/** O arquivo é o relatório "Financeiro - Pagamentos" do Mais Controle? (pela 1ª linha) */
+export const isPaymentsReport = (head: unknown[]) => { const h = head.map(normHead); return Object.values(REPORT_COLS).every((c) => h.includes(c)); };
+
+/**
+ * Lê o relatório "Financeiro - Pagamentos" exportado do Mais Controle (1ª linha = cabeçalho).
+ * Com "Data de Pagamento" preenchida, a parcela entra como paga. A obra "-" vira "sem obra".
+ */
+export function parsePaymentsReport(rows: unknown[][]): PayRecord[] {
+  const h = (rows[0] ?? []).map(normHead);
+  if (!isPaymentsReport(rows[0] ?? [])) throw new Error('Não parece o relatório "Financeiro - Pagamentos" do Mais Controle (faltam as colunas Data de Vencimento, Valor da Parcela, Fornecedor e Descrição).');
+  const col = (n: string) => h.indexOf(normHead(n));
+  const c = {
+    comp: col('Data de Competência'), due: col('Data de Vencimento'), paidAt: col('Data de Pagamento'), value: col('Valor da Parcela'),
+    paidParcel: col('Valor Pago da Parcela'), paidTotal: col('Valor Total Pago'), interest: col('Juros / Multas'), discount: col('Descontos'),
+    supplier: col('Fornecedor'), description: col('Descrição'), document: col('Número do Documento'), category: col('Categoria'),
+    condition: col('Condição de Pagamento'), method: col('Forma de Pagamento'), account: col('Conta Bancária'), job: col('Obra'),
+  };
+  const get = (r: unknown[], i: number) => (i < 0 ? null : (r[i] ?? null) as FinCell);
+  const out: Omit<PayRecord, 'key'>[] = [];
+  for (const r of rows.slice(1)) {
+    if (!r || r.every((x) => x == null || x === '')) continue;
+    const value = brNumber(get(r, c.value));
+    if (value == null) continue;
+    const paidAt = brDate(get(r, c.paidAt));
+    const jobRaw = txt(get(r, c.job));
+    out.push({
+      supplier: txt(get(r, c.supplier)), description: txt(get(r, c.description)), document: txt(get(r, c.document)), category: txt(get(r, c.category)),
+      competence: brDate(get(r, c.comp)), due: brDate(get(r, c.due)), value, job: jobRaw === '-' ? '' : jobRaw,
+      account: txt(get(r, c.account)), condition: txt(get(r, c.condition)), method: txt(get(r, c.method)),
+      paidAt, paid: paidAt ? brNumber(get(r, c.paidTotal)) ?? brNumber(get(r, c.paidParcel)) ?? value : 0,
+      interest: brNumber(get(r, c.interest)) ?? 0, discount: brNumber(get(r, c.discount)) ?? 0,
+    });
+  }
+  return withKeys<PayRecord>(out, payKeyBase);
+}
+
 /* ---------- cálculo ---------- */
 
 const isModel = (name: string) => name.startsWith('[Obra Modelo]');
 const add = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v);
 
-export function computeFinance(tabs: FinTabs, base: string, overrides: Record<string, string> = {}): FinanceData {
-  const L = tabRows(tabs, 'Lançamentos'), P = tabRows(tabs, 'Pagamentos'), F = tabRows(tabs, 'Faturamentos'), R = tabRows(tabs, 'Recebimentos');
-  const O = tabRows(tabs, 'Obras'), I = tabRows(tabs, 'Itens Orçamento'), C = tabRows(tabs, 'Cronograma'), PR = tabRows(tabs, 'Propostas');
+export function computeFinance(input: FinInput, base: string, overrides: Record<string, string> = {}): FinanceData {
+  const { pay: PAY, rec: REC, ref } = input;
+  const O = tabRows(ref, 'Obras'), I = tabRows(ref, 'Itens Orçamento'), C = tabRows(ref, 'Cronograma'), PR = tabRows(ref, 'Propostas');
   const company = (a: string) => companyOf(a, overrides);
   const val = (r: Row, k: string) => brNumber(r[k]) ?? 0;
   const late = (due: string | null) => (due && due < base ? dayNumber(base) - dayNumber(due) : 0);
+  const jobLabel = (j: string) => j || NO_JOB;
+  const byDue = <T extends { due: string | null }>(a: T, b: T) => (a.due ?? '9999').localeCompare(b.due ?? '9999');
 
-  const jobName = new Map<string, string>(); const jobStatus = new Map<string, string>();
-  for (const o of O) { jobName.set(idOf(o.id), txt(o.nome)); jobStatus.set(idOf(o.id), txt(o.status_obra)); }
-  const jobOf = (id: FinCell) => { const k = idOf(id); return k ? jobName.get(k) ?? NO_JOB : NO_JOB; };
+  const jobId = new Map<string, string>(); const jobStatus = new Map<string, string>();
+  for (const o of O) { jobId.set(idOf(o.id), txt(o.nome)); jobStatus.set(txt(o.nome), txt(o.status_obra)); }
 
-  // ---- a pagar ----
-  const pk = (r: Row) => idOf(r.id_lancamento) + '|' + idOf(r.numero_parcela);
-  const paidKeys = new Set(P.map(pk));
-  // forma de pagamento: a do último pagamento do mesmo lançamento
-  const method = new Map<string, { at: string; m: string }>();
-  for (const p of P) {
-    const id = idOf(p.id_lancamento), at = brDate(p.data_pagamento) ?? '', m = txt(p.forma_pagamento);
-    const cur = method.get(id);
-    if (m && (!cur || at >= cur.at)) method.set(id, { at, m });
-  }
-  // em ordem de vencimento (sem data por último), como a relação detalhada do relatório
-  const openL = L.filter((r) => !paidKeys.has(pk(r)))
-    .sort((a, b) => (brDate(a.data_vencimento) ?? '9999').localeCompare(brDate(b.data_vencimento) ?? '9999') || txt(a.fornecedor).localeCompare(txt(b.fornecedor)));
-  const payables: Payable[] = openL.map((a, i) => {
-    const due = brDate(a.data_vencimento), account = txt(a.conta_bancaria), v = val(a, 'valor_parcela'), cat = txt(a.categoria);
-    const m = method.get(idOf(a.id_lancamento))?.m ?? (account.includes('Cartão') ? 'Cartão de crédito' : 'Não informada');
-    return {
-      id: `${idOf(a.id_lancamento)}-${idOf(a.numero_parcela)}-${i}`, due, payDay: payDay(due, base), status: dueStatus(due, base), daysLate: late(due),
-      supplier: txt(a.fornecedor), description: txt(a.descricao).slice(0, 80), category: cat, kind: supplierKind(cat, v),
-      job: jobOf(a.id_obra), account, company: company(account), method: m, value: r2(v),
-    };
-  });
+  // ---- a pagar / a receber em aberto
+  const openP = PAY.filter((p) => !p.paidAt).sort((a, b) => byDue(a, b) || a.supplier.localeCompare(b.supplier));
+  const payables: Payable[] = openP.map((a) => ({
+    id: a.key, due: a.due, payDay: payDay(a.due, base), status: dueStatus(a.due, base), daysLate: late(a.due),
+    supplier: a.supplier, description: a.description.slice(0, 80), category: a.category, kind: supplierKind(a.category, a.value),
+    job: jobLabel(a.job), account: a.account, company: company(a.account),
+    method: a.method || (a.account.includes('Cartão') ? 'Cartão de crédito' : 'Não informada'), value: r2(a.value),
+  }));
+  const openR = REC.filter((r) => !r.receivedAt && r.value).sort(byDue);
+  const receivables: Receivable[] = openR.map((f) => ({
+    id: f.key, due: f.due, status: dueStatus(f.due, base), daysLate: late(f.due), client: f.client, description: f.description.slice(0, 80),
+    job: jobLabel(f.job), invoice: f.invoice, account: f.account, company: company(f.account), value: r2(f.value),
+  }));
 
-  // ---- a receber ----
-  const rk = (r: Row) => idOf(r.id_faturamento) + '|' + idOf(r.numero_parcela);
-  const recKeys = new Set(R.map(rk));
-  const openF = F.filter((r) => !recKeys.has(rk(r))).sort((a, b) => (brDate(a.data_vencimento) ?? '9999').localeCompare(brDate(b.data_vencimento) ?? '9999'));
-  const receivables: Receivable[] = openF.map((f) => {
-    const due = brDate(f.data_vencimento), account = txt(f.conta_bancaria);
-    return {
-      id: `${idOf(f.id_faturamento)}-${idOf(f.numero_parcela)}`, due, status: dueStatus(due, base), daysLate: late(due),
-      client: txt(f.cliente), description: txt(f.descricao).slice(0, 80), job: jobOf(f.id_obra), invoice: txt(f.numero_documento),
-      account, company: company(account), value: r2(val(f, 'valor_parcela')),
-    };
-  });
-
-  // ---- histórico mensal (realizado), últimos 24 meses ----
+  // ---- histórico mensal (realizado), últimos 24 meses
   const firstMonth = addMonths(base.slice(0, 8) + '01', -24).slice(0, 7), lastMonth = base.slice(0, 7);
   const hist = new Map<string, MonthHistory>();
   const month = (m: string) => {
@@ -204,63 +353,60 @@ export function computeFinance(tabs: FinTabs, base: string, overrides: Record<st
     return h;
   };
   const byCo = (h: MonthHistory, co: string) => (h.byCompany[co] ??= { paid: 0, received: 0 });
-  for (const p of P) {
-    const d = brDate(p.data_pagamento); if (!d) continue;
-    const m = d.slice(0, 7); if (m < firstMonth || m > lastMonth) continue;
-    const h = month(m), v = val(p, 'valor_pago');
-    h.paid += v; h.interest += val(p, 'valor_juros_e_multa'); byCo(h, company(txt(p.conta_bancaria))).paid += v;
+  for (const p of PAY) {
+    if (!p.paidAt) continue;
+    const m = p.paidAt.slice(0, 7); if (m < firstMonth || m > lastMonth) continue;
+    const h = month(m);
+    h.paid += p.paid; h.interest += p.interest; byCo(h, company(p.account)).paid += p.paid;
   }
-  for (const r of R) {
-    const d = brDate(r.data_recebimento); if (!d) continue;
-    const m = d.slice(0, 7); if (m < firstMonth || m > lastMonth) continue;
-    const h = month(m), v = val(r, 'valor_recebido');
-    h.received += v; byCo(h, company(txt(r.conta_bancaria))).received += v;
+  for (const r of REC) {
+    if (!r.receivedAt) continue;
+    const m = r.receivedAt.slice(0, 7); if (m < firstMonth || m > lastMonth) continue;
+    const h = month(m);
+    h.received += r.received; byCo(h, company(r.account)).received += r.received;
   }
   const history = [...hist.values()].sort((a, b) => a.month.localeCompare(b.month)).map((h) => ({
     ...h, paid: r2(h.paid), received: r2(h.received), balance: r2(h.received - h.paid), interest: r2(h.interest),
     byCompany: Object.fromEntries(Object.entries(h.byCompany).map(([k, v]) => [k, { paid: r2(v.paid), received: r2(v.received) }])),
   }));
 
-  // ---- obras ----
+  // ---- obras (pelo nome)
   const budCost = new Map<string, number>(), budPrice = new Map<string, number>();
   for (const it of I) {
     if (txt(it.etapa_item).toLowerCase() !== 'etapa') continue;
-    const k = idOf(it.id_obra); add(budCost, k, val(it, 'custo_total_item')); add(budPrice, k, val(it, 'preco_total_item'));
+    const k = jobId.get(idOf(it.id_obra)) ?? txt(it.obra); add(budCost, k, val(it, 'custo_total_item')); add(budPrice, k, val(it, 'preco_total_item'));
   }
   const paidBy = new Map<string, number>(), payBy = new Map<string, number>(), invBy = new Map<string, number>(), recBy = new Map<string, number>(), arBy = new Map<string, number>();
-  for (const p of P) add(paidBy, idOf(p.id_obra), val(p, 'valor_pago'));
-  for (const a of openL) add(payBy, idOf(a.id_obra), val(a, 'valor_parcela'));
-  for (const f of F) add(invBy, idOf(f.id_obra), val(f, 'valor_parcela'));
-  for (const r of R) add(recBy, idOf(r.id_obra), val(r, 'valor_recebido'));
-  for (const f of openF) add(arBy, idOf(f.id_obra), val(f, 'valor_parcela'));
+  for (const p of PAY) { if (p.paidAt) add(paidBy, p.job, p.paid); else add(payBy, p.job, p.value); }
+  for (const f of REC) { add(invBy, f.job, f.value); add(recBy, f.job, f.received); if (!f.receivedAt) add(arBy, f.job, f.value); }
   const plannedEnd = new Map<string, string>(), lateStages = new Map<string, number>();
   for (const c of C) {
     if (txt(c.etapa_item).toLowerCase() !== 'etapa') continue;
-    const k = idOf(c.id_obra), end = brDate(c.data_fim_planejado);
+    const k = jobId.get(idOf(c.id_obra)) ?? txt(c.obra), end = brDate(c.data_fim_planejado);
     if (end && (!plannedEnd.has(k) || end > plannedEnd.get(k)!)) plannedEnd.set(k, end);
     if (end && end < base && !brDate(c.data_fim_realizado)) add(lateStages, k, 1);
   }
   const jobs: JobHealth[] = [];
-  for (const [k, name] of jobName) {
-    if (isModel(name)) continue;
-    const st = jobStatus.get(k) ?? '', g = paidBy.get(k) ?? 0, pa = payBy.get(k) ?? 0, ar = arBy.get(k) ?? 0;
+  for (const name of new Set([...jobStatus.keys(), ...payBy.keys(), ...arBy.keys()])) {
+    if (!name || isModel(name)) continue;
+    const st = jobStatus.get(name) ?? '', g = paidBy.get(name) ?? 0, pa = payBy.get(name) ?? 0, ar = arBy.get(name) ?? 0;
     if (st !== 'Em Andamento' && st !== 'A Iniciar' && !pa && !ar) continue;
-    const oc = budCost.get(k) ?? 0, op = budPrice.get(k) ?? 0, inv = invBy.get(k) ?? 0, rec = recBy.get(k) ?? 0;
+    const oc = budCost.get(name) ?? 0, op = budPrice.get(name) ?? 0, inv = invBy.get(name) ?? 0, rec = recBy.get(name) ?? 0;
     jobs.push({
       job: name, status: st, budgetCost: r2(oc), paid: r2(g), payable: r2(pa), committed: r2(g + pa), pctBudget: oc ? r2((g + pa) / oc) : null,
       budgetPrice: r2(op), invoiced: r2(inv), received: r2(rec), receivable: r2(ar), toInvoice: op ? r2(Math.max(op - inv, 0)) : null,
-      cashResult: r2(rec - g), plannedEnd: plannedEnd.get(k) ?? null, lateStages: lateStages.get(k) ?? 0,
+      cashResult: r2(rec - g), plannedEnd: plannedEnd.get(name) ?? null, lateStages: lateStages.get(name) ?? 0,
     });
   }
   jobs.sort((a, b) => b.committed - a.committed);
 
-  // ---- propostas ----
+  // ---- propostas
   const proposals: Proposal[] = PR.filter((p) => !isModel(txt(p.obra))).map((p) => ({
     proposal: txt(p.obra), client: txt(p.cliente) || null, status: txt(p.status_proposta), owner: txt(p.responsavel),
     created: brDate(p.data_criacao), sold: brDate(p.data_venda), value: r2(val(p, 'preco_total_com_desconto')),
   }));
 
-  // ---- contas bancárias (para a tela Contas × Empresa) ----
+  // ---- contas bancárias (para a tela Contas × Empresa)
   const from12 = addMonths(base, -12);
   const acc = new Map<string, AccountInfo>();
   const accOf = (a: string) => {
@@ -269,15 +415,22 @@ export function computeFinance(tabs: FinTabs, base: string, overrides: Record<st
     return x;
   };
   const touch = (x: AccountInfo, d: string | null) => { if (d && d <= base && (!x.lastMove || d > x.lastMove)) x.lastMove = d; };
-  for (const p of payables) if (p.account) accOf(p.account).payable += p.value;
-  for (const r of receivables) if (r.account) accOf(r.account).receivable += r.value;
-  for (const p of P) { const a = txt(p.conta_bancaria), d = brDate(p.data_pagamento); if (!a) continue; const x = accOf(a); touch(x, d); if (d && d >= from12 && d <= base) x.paid12m += val(p, 'valor_pago'); }
-  for (const r of R) { const a = txt(r.conta_bancaria), d = brDate(r.data_recebimento); if (!a) continue; const x = accOf(a); touch(x, d); if (d && d >= from12 && d <= base) x.received12m += val(r, 'valor_recebido'); }
-  for (const l of L) { const a = txt(l.conta_bancaria); if (a) touch(accOf(a), brDate(l.data_lancamento) ?? brDate(l.data_competencia)); }
+  for (const p of PAY) {
+    if (!p.account) continue;
+    const x = accOf(p.account);
+    if (!p.paidAt) { x.payable += p.value; touch(x, p.competence); continue; }
+    touch(x, p.paidAt); if (p.paidAt >= from12 && p.paidAt <= base) x.paid12m += p.paid;
+  }
+  for (const r of REC) {
+    if (!r.account) continue;
+    const x = accOf(r.account);
+    if (!r.receivedAt) { x.receivable += r.value; continue; }
+    touch(x, r.receivedAt); if (r.receivedAt >= from12 && r.receivedAt <= base) x.received12m += r.received;
+  }
   const accounts = [...acc.values()].map((x) => ({ ...x, payable: r2(x.payable), receivable: r2(x.receivable), paid12m: r2(x.paid12m), received12m: r2(x.received12m) }))
     .sort((a, b) => (a.company === UNKNOWN_COMPANY ? 0 : 1) - (b.company === UNKNOWN_COMPANY ? 0 : 1) || b.payable + b.paid12m - (a.payable + a.paid12m));
 
-  // ---- indicadores gerais ----
+  // ---- indicadores gerais
   const closed = history.filter((h) => h.month < lastMonth).slice(-3).map((h) => h.paid);
   const delivered = proposals.filter((p) => p.status === 'Entregue ao Cliente');
   return {
@@ -290,7 +443,7 @@ export function computeFinance(tabs: FinTabs, base: string, overrides: Record<st
       jobsInProgress: O.filter((o) => txt(o.status_obra) === 'Em Andamento' && !isModel(txt(o.nome))).length,
       proposalsDelivered: r2(delivered.reduce((s, p) => s + p.value, 0)), proposalsDeliveredN: delivered.length,
     },
-    counts: { lancamentos: L.length, pagamentos: P.length, faturamentos: F.length, recebimentos: R.length, obras: O.length, itensOrcamento: I.length, cronograma: C.length, propostas: PR.length },
+    counts: { pagar: PAY.length, receber: REC.length, obras: O.length, itensOrcamento: I.length, cronograma: C.length, propostas: PR.length },
   };
 }
 

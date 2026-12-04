@@ -127,6 +127,13 @@
       "when": 1796390178311,
       "tag": "0017_financeiro",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796394055320,
+      "tag": "0018_financeiro_registros",
+      "breakpoints": true
     }
   ]
 }

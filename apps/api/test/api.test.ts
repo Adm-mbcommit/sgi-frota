@@ -514,7 +514,7 @@ d('API', () => {
     expect((await send(gzipSync(JSON.stringify({ tabs: { Obras: tabs.Obras } })))).statusCode).toBe(400);
     const r = await send(gz);
     expect(r.statusCode).toBe(200);
-    expect(r.json()).toMatchObject({ updated: true, payables: 1, receivables: 1 });
+    expect(r.json()).toMatchObject({ updated: true, pagar: { novos: 2 }, receber: { novos: 1 } });
     expect((await send(gz)).json()).toMatchObject({ unchanged: true });
     let f = (await call('GET', '/finance', admin)).json();
     expect(f.sheetUpdatedAt).toBe('04/12/2026 07:00');
@@ -529,5 +529,45 @@ d('API', () => {
     await call('PUT', '/finance/accounts', admin, { account: 'Banco Inter', company: null });
     expect((await call('GET', '/finance', admin)).json().data.payables[0].company).toBe('A identificar');
     expect((await call('GET', '/finance/sync', admin)).json()).toMatchObject({ configured: true });
+  });
+  it('financeiro: importação manual do relatório e da planilha guarda as parcelas sem duplicar', async () => {
+    const { gzipSync } = await import('node:zlib');
+    const imp = (body: object, t = admin) => app.inject({ method: 'POST', url: '/api/v1/finance/import', headers: { authorization: 'Bearer ' + t, 'content-type': 'application/octet-stream' }, payload: gzipSync(JSON.stringify(body)) });
+    const count = async () => Number((await db.execute(sql`select count(*)::int as n from finance_records where kind = 'PAGAR' and removed_at is null`)).rows[0].n);
+    const H = ['Índice', 'Data de Competência', 'Data de Vencimento', 'Data de Pagamento', 'Valor da Parcela', 'Valor Total Pago', 'Fornecedor', 'Descrição', 'Número do Documento', 'Categoria', 'Conta Bancária', 'Obra'];
+    // a 1ª linha é a parcela que já veio pelo envio automático (Madeireira, 1.500,50, Escola A)
+    const rows = [H,
+      ['1', '', '2020-01-10', '', '1.500,50', 0, 'Madeireira', '', '', 'Materiais', 'Banco Inter', 'Escola A'],
+      ['2', '', '10/01/2099', '', 300, 0, 'Loja Nova', 'parafusos', 'NF 9', 'Materiais', 'Banco Inter', '-'],
+    ];
+    expect((await imp({ format: 'relatorio', rows }, reader)).statusCode).toBe(403);
+    expect((await imp({ format: 'relatorio', rows: [['a', 'b']] })).statusCode).toBe(400);
+    const before = await count();
+    let r = await imp({ format: 'relatorio', fileName: 'pagamentos.xlsx', rows });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ kind: 'FIN_RELATORIO', pagar: { lidos: 2, novos: 1, iguais: 1, alterados: 0, removidos: 0 } });
+    expect(await count()).toBe(before + 1);
+    r = await imp({ format: 'relatorio', rows }); // de novo: nada muda
+    expect(r.json()).toMatchObject({ pagar: { novos: 0, alterados: 0, iguais: 2 } });
+    expect(await count()).toBe(before + 1);
+    let f = (await call('GET', '/finance', admin)).json();
+    expect(f.data.payables.map((p: { supplier: string }) => p.supplier).sort()).toEqual(['Loja Nova', 'Madeireira']);
+    // planilha completa sem a parcela da Loja Nova: ela fica guardada, mas sai do painel
+    const tabs = {
+      'Obras': [['id', 'nome', 'status_obra'], [1, 'Escola A', 'Em Andamento']],
+      'Lançamentos': [['id_lancamento', 'id_obra', 'fornecedor', 'conta_bancaria', 'categoria', 'numero_parcela', 'valor_parcela', 'data_vencimento'], ['10', '1', 'Madeireira', 'Banco Inter', 'Materiais', '1', '1.500,50', '2020-01-10']],
+      'Pagamentos': [['id_lancamento', 'numero_parcela', 'data_pagamento', 'valor_pago', 'conta_bancaria']],
+      'Faturamentos': [['id_faturamento', 'numero_parcela', 'valor_parcela', 'data_vencimento', 'conta_bancaria']],
+      'Recebimentos': [['id_faturamento', 'numero_parcela', 'valor_recebido']],
+    };
+    r = await imp({ format: 'planilha', fileName: 'Mais Controle.xlsx', tabs });
+    expect(r.json()).toMatchObject({ kind: 'FIN_PLANILHA', pagar: { lidos: 1, removidos: 2 }, receber: { removidos: 1 } });
+    expect(await count()).toBe(1);
+    expect(Number((await db.execute(sql`select count(*)::int as n from finance_records where removed_at is not null`)).rows[0].n)).toBeGreaterThan(0);
+    f = (await call('GET', '/finance', admin)).json();
+    expect(f.data.payables.map((p: { supplier: string }) => p.supplier)).toEqual(['Madeireira']);
+    expect(f.data.receivables).toEqual([]);
+    const hist = (await call('GET', '/finance/imports', admin)).json();
+    expect(hist.map((h: { kind: string }) => h.kind)).toEqual(['FIN_PLANILHA', 'FIN_RELATORIO', 'FIN_RELATORIO', 'FIN_SYNC']);
   });
 });
