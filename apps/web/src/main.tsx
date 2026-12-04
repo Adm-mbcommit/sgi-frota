@@ -20,6 +20,7 @@ import Calendario from './pages/Calendario';
 import Certidoes from './pages/Certidoes';
 import Uso from './pages/Uso';
 import Checklist from './pages/Checklist';
+import { FinContas, FinObras, FinPagar, FinPainel, FinPropostas, FinReceber, FinSync } from './pages/Financeiro';
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, refetchOnWindowFocus: true, retry: 1 } } });
 
@@ -48,6 +49,15 @@ function Root() {
           {!can('MOTORISTA') && <Route path="parametros" element={<Parametros />} />}
         </Route>
         {!can('MOTORISTA') && <Route path="administrativo" element={<Certidoes />} />}
+        {can('ADMIN') && <Route path="financeiro">
+          <Route index element={<FinPainel />} />
+          <Route path="pagar" element={<FinPagar />} />
+          <Route path="receber" element={<FinReceber />} />
+          <Route path="obras" element={<FinObras />} />
+          <Route path="propostas" element={<FinPropostas />} />
+          <Route path="contas" element={<FinContas />} />
+          <Route path="sincronizacao" element={<FinSync />} />
+        </Route>}
         {MODULES.filter((m) => m.soon).map((m) => <Route key={m.id} path={m.path.slice(1)} element={<EmPreparacao m={m} />} />)}
         {LEGACY_FROTA_PATHS.map((p) => <Route key={p} path={p} element={<Navigate to={'/frota/' + p} replace />} />)}
         <Route path="tarefas" element={<Tarefas />} />

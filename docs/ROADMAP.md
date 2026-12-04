@@ -45,4 +45,11 @@ O sistema passou a se chamar **SGI Matias Brasil**, com um módulo por setor. Fr
 - [x] Administrativo: leitura automática das CNDs na pasta do Drive (Apps Script diário, chave própria)
 - [ ] Administrativo: alerta das CNDs por e-mail; outros controles do setor (levantar com o usuário)
 - [ ] RH: levantar com o usuário o que o setor precisa
+- [x] Financeiro (só ADMIN): painel com a pagar (agenda de terças e quintas, mês a mês, fornecedores vencidos), a receber,
+      fluxo de caixa de 12 meses, pago × recebido de 24 meses, saúde das obras e propostas; filtro por empresa
+- [x] Financeiro: envio automático da planilha "Mais Controle - Modelo API" (Apps Script, dias úteis 7h/10h/16h)
+- [x] Financeiro: tela Contas × Empresa (definir a empresa das contas "A identificar")
+- [ ] Financeiro: contratar o plano horário da API do Mais Controle e ligar `SGI_ATUALIZAR_DO_MAIS_CONTROLE` no script
+- [ ] Financeiro: alertas (vencido novo, obra acima do orçado, cliente atrasado); comparação entre dias (Mudanças)
+- [ ] Financeiro v2: ciclo medição → faturamento → recebimento; previsão de entradas com o "a faturar"; resultado por empresa
 - [ ] Permissões por módulo (quem vê cada setor)

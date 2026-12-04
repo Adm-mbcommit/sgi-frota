@@ -10,6 +10,8 @@ import { upcoming, useBirthdays } from '../pages/Calendario';
 import { certAlerts, useCertificates } from '../pages/Certidoes';
 import { docAlerts, useDocuments } from '../pages/Cadastros';
 import { inspectionAlerts, useInspectionBoard } from '../pages/Checklist';
+import { useFinance } from '../pages/Financeiro';
+import { UNKNOWN_COMPANY } from '@sgi/core';
 
 const ROLE: Record<string, string> = { ADMIN: 'Administrador', GESTOR: 'Gestor', MOTORISTA: 'Motorista', LEITOR: 'Leitura' };
 
@@ -24,9 +26,11 @@ export default function Layout() {
   const cnds = useCertificates();
   const docs = useDocuments();
   const insp = useInspectionBoard();
+  const fin = useFinance();
   const bdayToday = upcoming(bdays.data ?? [], 0).some((e) => e.kind === 'birthday');
   const myLate = (tasks.data ?? []).filter((t) => dueInfo(t)?.cls === 'bad' || dueInfo(t)?.cls === 'warn').length;
-  const badge: Record<string, number> = { alerts: dash.data?.kpis.maintenanceAlerts ?? 0, tasks: dash.data?.openTasks.length ?? 0, cnds: certAlerts(cnds.data).length, checklist: inspectionAlerts(insp.data).length, docs: docAlerts(docs.data).length };
+  const badge: Record<string, number> = { alerts: dash.data?.kpis.maintenanceAlerts ?? 0, tasks: dash.data?.openTasks.length ?? 0, cnds: certAlerts(cnds.data).length, checklist: inspectionAlerts(insp.data).length, docs: docAlerts(docs.data).length,
+    fincontas: fin.data?.data?.accounts.filter((a) => a.company === UNKNOWN_COMPANY && (a.payable || a.receivable || a.paid12m)).length ?? 0 };
   const visible = (it: NavItem) => typeof it === 'string' || ((!it.roles || can(...it.roles)) && !(it.hide && can(...it.hide)));
   const link = (it: Exclude<NavItem, string>, base: string) => {
     const to = it.to.startsWith('/') ? it.to : base + (it.to ? '/' + it.to : '');
@@ -47,7 +51,7 @@ export default function Layout() {
         <NavLink to="/tarefas" className={({ isActive }) => 'top-link' + (isActive ? ' act' : '')}>Minhas tarefas{myLate ? <i title="Atrasadas ou para hoje">{myLate}</i> : null}</NavLink>
         <NavLink to="/calendario" className={({ isActive }) => 'top-link' + (isActive ? ' act' : '')}>Calendário{bdayToday ? <i title="Aniversário hoje" className="cake">🎂</i> : null}</NavLink>
         <div className="grp">Setores</div>
-        {MODULES.map((m) => {
+        {MODULES.filter((m) => !m.roles || can(...m.roles)).map((m) => {
           const open = current?.id === m.id && !m.soon;
           return (
             <div key={m.id} className={'modgrp' + (open ? ' open' : '')}>

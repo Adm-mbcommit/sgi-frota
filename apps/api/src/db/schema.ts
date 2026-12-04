@@ -435,3 +435,41 @@ export const inspectionPhotos = pgTable('inspection_photos', {
   data: bytea('data').notNull(),
   createdAt: createdAt(),
 }, (t) => [index('inspection_photos_insp_idx').on(t.inspectionId)]);
+
+/* ---------- financeiro (planilha "Mais Controle - Modelo API") ---------- */
+
+/**
+ * Último envio da planilha do Mais Controle (uma linha por organização) e o painel calculado.
+ * `raw` = JSON das abas comprimido (gzip); o painel é recalculado quando muda o dia ou a tela Contas × Empresa.
+ */
+export const financeData = pgTable('finance_data', {
+  organizationId: uuid('organization_id').primaryKey().references(() => organizations.id, { onDelete: 'cascade' }),
+  raw: bytea('raw').notNull(),
+  rawHash: text('raw_hash').notNull(),
+  receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+  /** Data e hora em que a planilha foi atualizada pelo Mais Controle (informada pelo Apps Script). */
+  sheetUpdatedAt: text('sheet_updated_at'),
+  result: jsonb('result').$type<Record<string, unknown>>(),
+  /** Data-base + versão da tabela Contas × Empresa usadas no cálculo guardado em `result`. */
+  resultKey: text('result_key'),
+  computedAt: timestamp('computed_at', { withTimezone: true }),
+});
+
+/** Contas × Empresa: empresa definida pela usuária para uma conta bancária do Mais Controle (vence a regra padrão). */
+export const financeAccounts = pgTable('finance_accounts', {
+  id: id(),
+  organizationId: org(),
+  account: text('account').notNull(),
+  company: text('company').notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [uniqueIndex('finance_accounts_org_account_uq').on(t.organizationId, t.account)]);
+
+/** Resumo de cada dia (cópia datada dos indicadores), para comparar com dias anteriores. */
+export const financeDaily = pgTable('finance_daily', {
+  id: id(),
+  organizationId: org(),
+  day: date('day').notNull(),
+  summary: jsonb('summary').$type<Record<string, unknown>>().notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex('finance_daily_org_day_uq').on(t.organizationId, t.day)]);

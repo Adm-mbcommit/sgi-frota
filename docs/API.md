@@ -77,6 +77,16 @@ Feriados nacionais são calculados no front (`nationalHolidays` do `@sgi/core`, 
 | GET | /certificates/sync/folders | chave `X-Sync-Token` | Pastas do Drive das empresas ativas `[{companyId, shortName, folderId}]` |
 | POST | /certificates/sync | chave `X-Sync-Token` | `{files: [{companyId, fileId, name, url}], contents?: {fileId: base64}}` → `{need, updated, unreadable}`; `need` = PDFs sem data no nome que a API quer ler |
 
+## Financeiro (só ADMIN)
+
+| Método | Rota | Perfil | Observação |
+|---|---|---|---|
+| GET | /finance | ADMIN | `{empty}` sem dados; senão `{data: FinanceData, companies, receivedAt, sheetUpdatedAt, previous}`. `FinanceData` (core `computeFinance`): `payables`, `receivables`, `history`, `jobs`, `proposals`, `accounts`, `global`, `counts`, `base` |
+| PUT | /finance/accounts | ADMIN | `{account, company}` define a empresa da conta; `company: null` volta para a regra padrão |
+| GET | /finance/sync | ADMIN | `{configured, createdAt, lastCheckAt, lastImportAt}` |
+| POST / DELETE | /finance/sync/token | ADMIN | Gera (devolve `{token}` uma vez) ou apaga a chave; hash em `settings.finSyncTokenHash` |
+| POST | /finance/sync | chave `X-Sync-Token` | Corpo `application/octet-stream` com JSON comprimido (gzip) `{tabs: {"Lançamentos": [[cabeçalho…], […]], …}, updatedAt}`; faltando Lançamentos, Pagamentos, Faturamentos, Recebimentos ou Obras → 400. Sem mudança → `{unchanged: true}` |
+
 ## Frota: checklist periódico (vistoria com fotos)
 
 | Método | Rota | Perfil | Observação |

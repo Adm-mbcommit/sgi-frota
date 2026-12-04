@@ -11,9 +11,10 @@ import { dueInfo, useMyTasks } from './Tarefas';
 import { CalendarSummary } from './Calendario';
 import { MaintenanceSummary } from './Manutencao';
 import { CertificatesSummary, certAlerts, useCertificates } from './Certidoes';
+import { FinanceSummaryCard } from './Financeiro';
 
 export default function Inicio() {
-  const { me } = useAuth();
+  const { me, can } = useAuth();
   return (
     <>
       <Header title={`Olá, ${me?.user.name.split(' ')[0] ?? ''}`} sub="SGI Matias Brasil · escolha um setor." />
@@ -21,7 +22,7 @@ export default function Inicio() {
       <CertificatesSummary />
       <CalendarSummary />
       <MyTasksSummary />
-      <div className="cards">{MODULES.map((m) => <ModuleCard key={m.id} m={m} />)}</div>
+      <div className="cards">{MODULES.filter((m) => !m.roles || can(...m.roles)).map((m) => <ModuleCard key={m.id} m={m} />)}</div>
     </>
   );
 }
@@ -48,6 +49,7 @@ function ModuleCard({ m }: { m: AppModule }) {
       <p className="note" style={{ margin: 0 }}>{m.about}</p>
       {m.id === 'frota' && <FrotaSummary />}
       {m.id === 'administrativo' && <AdmSummary />}
+      {m.id === 'financeiro' && <FinanceSummaryCard />}
       <div><Link className={'btn' + (m.soon ? '' : ' pri')} to={m.path}>{m.soon ? 'Ver' : 'Abrir ' + m.name}</Link></div>
     </article>
   );

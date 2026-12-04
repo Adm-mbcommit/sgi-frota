@@ -5,7 +5,7 @@
 import type { Role } from './lib/auth';
 
 /** Item do menu: [caminho relativo ao módulo, rótulo, contador opcional] ou o título de um grupo. */
-export type NavItem = string | { to: string; label: string; badge?: 'alerts' | 'tasks' | 'cnds' | 'checklist' | 'docs'; roles?: Role[]; hide?: Role[] };
+export type NavItem = string | { to: string; label: string; badge?: 'alerts' | 'tasks' | 'cnds' | 'checklist' | 'docs' | 'fincontas'; roles?: Role[]; hide?: Role[] };
 
 export interface AppModule {
   id: string; name: string; path: string; nav: NavItem[];
@@ -13,6 +13,8 @@ export interface AppModule {
   about: string;
   /** Setor ainda em preparação: aparece no menu e no Início, sem telas. */
   soon?: boolean;
+  /** Só estes perfis veem o setor (menu, Início e rotas). Sem a lista, todos veem. */
+  roles?: Role[];
 }
 
 export const MODULES: AppModule[] = [
@@ -32,6 +34,16 @@ export const MODULES: AppModule[] = [
   {
     id: 'administrativo', name: 'Administrativo', path: '/administrativo', about: 'Certidões negativas (CNDs) das empresas, com alerta antes de vencer.',
     nav: [{ to: '', label: 'Certidões (CNDs)', badge: 'cnds', hide: ['MOTORISTA'] }],
+  },
+  {
+    id: 'financeiro', name: 'Financeiro', path: '/financeiro', roles: ['ADMIN'],
+    about: 'Contas a pagar e a receber, fluxo de caixa e saúde das obras, com os dados do Mais Controle.',
+    nav: [
+      { to: '', label: 'Painel' }, { to: 'pagar', label: 'A pagar' }, { to: 'receber', label: 'A receber' },
+      { to: 'obras', label: 'Obras' }, { to: 'propostas', label: 'Propostas' },
+      'Gestão',
+      { to: 'contas', label: 'Contas × Empresa', badge: 'fincontas' }, { to: 'sincronizacao', label: 'Sincronização' },
+    ],
   },
   { id: 'rh', name: 'RH', path: '/rh', about: 'Em preparação: vamos definir juntos o que este setor vai controlar.', soon: true, nav: [] },
 ];

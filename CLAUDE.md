@@ -1,7 +1,8 @@
 # SGI Matias Brasil — guia para o Claude
 
 Sistema de Gestão Interno da Matias Brasil Engenharia, organizado em **módulos por setor**.
-Hoje existem os módulos **Frota** (4 veículos, ~8 motoristas; inclui o Checklist periódico quinzenal com fotos, `pages/Checklist.tsx`) e **Administrativo** (Certidões/CNDs da Matias 26 e Matias 44, `pages/Certidoes.tsx`); virão RH e outros.
+Hoje existem os módulos **Frota** (4 veículos, ~8 motoristas; inclui o Checklist periódico quinzenal com fotos, `pages/Checklist.tsx`) **Administrativo** (Certidões/CNDs da Matias 26 e Matias 44, `pages/Certidoes.tsx`) e **Financeiro** (só ADMIN; contas a pagar/receber,
+fluxo de caixa e obras a partir da planilha "Mais Controle - Modelo API", `pages/Financeiro.tsx`); virão RH e outros.
 O repositório e o projeto Vercel ainda se chamam `sgi-frota` (nome antigo).
 Nasceu do artefato "SGI Frota Matias" (página única no Claude); `legacy/` guarda o original e o snapshot de dados.
 Produção: https://sgi-frota.vercel.app (projeto Vercel `sgi-frota`, conta `adm-mbcommit`).
