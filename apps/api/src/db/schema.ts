@@ -439,13 +439,15 @@ export const inspectionPhotos = pgTable('inspection_photos', {
 /* ---------- financeiro (planilha "Mais Controle - Modelo API") ---------- */
 
 /**
- * Último envio da planilha do Mais Controle (uma linha por organização) e o painel calculado.
- * `raw` = JSON das abas comprimido (gzip); o painel é recalculado quando muda o dia ou a tela Contas × Empresa.
+ * Estado do Financeiro por organização: última importação e o painel calculado (cache).
+ * O painel é recalculado quando muda o dia, a tela Contas × Empresa ou os dados (importação limpa `result`).
+ * `raw` (JSON das abas comprimido) só existe em envios antigos, de antes de `finance_records`: é convertido e apagado.
  */
 export const financeData = pgTable('finance_data', {
   organizationId: uuid('organization_id').primaryKey().references(() => organizations.id, { onDelete: 'cascade' }),
-  raw: bytea('raw').notNull(),
-  rawHash: text('raw_hash').notNull(),
+  raw: bytea('raw'),
+  /** Hash do último envio automático (envio igual não reprocessa). */
+  rawHash: text('raw_hash'),
   receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
   /** Data e hora em que a planilha foi atualizada pelo Mais Controle (informada pelo Apps Script). */
   sheetUpdatedAt: text('sheet_updated_at'),
@@ -473,3 +475,34 @@ export const financeDaily = pgTable('finance_daily', {
   summary: jsonb('summary').$type<Record<string, unknown>>().notNull(),
   at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex('finance_daily_org_day_uq').on(t.organizationId, t.day)]);
+
+/**
+ * Parcelas do Financeiro guardadas no SGI, uma linha por parcela (PayRecord/RecRecord do @sgi/core em `data`).
+ * Chave única por organização + tipo + `key`: importar de novo (planilha da API ou relatório) atualiza, não duplica.
+ * O envio completo da planilha marca `removed_at` no que sumiu do Mais Controle (fica guardado, fora dos cálculos).
+ */
+export const financeRecords = pgTable('finance_records', {
+  id: id(),
+  organizationId: org(),
+  /** PAGAR ou RECEBER. */
+  kind: text('kind').notNull(),
+  key: text('key').notNull(),
+  /** sha256 de `data`: sem mudança, a importação não regrava. */
+  hash: text('hash').notNull(),
+  data: jsonb('data').$type<Record<string, unknown>>().notNull(),
+  /** PLANILHA (API do Mais Controle) ou RELATORIO ("Financeiro - Pagamentos"). */
+  source: text('source').notNull(),
+  firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  removedAt: timestamp('removed_at', { withTimezone: true }),
+}, (t) => [uniqueIndex('finance_records_org_kind_key_uq').on(t.organizationId, t.kind, t.key)]);
+
+/** Abas de referência da planilha (Obras, Itens Orçamento, Cronograma, Propostas): a última recebida de cada uma. */
+export const financeTabs = pgTable('finance_tabs', {
+  id: id(),
+  organizationId: org(),
+  tab: text('tab').notNull(),
+  rows: jsonb('rows').$type<unknown[][]>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex('finance_tabs_org_tab_uq').on(t.organizationId, t.tab)]);
+

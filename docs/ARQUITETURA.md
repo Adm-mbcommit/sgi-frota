@@ -110,7 +110,16 @@ um JSON comprimido (gzip) em `POST /api/v1/finance/sync`, com a chave no cabeça
 Com `SGI_ATUALIZAR_DO_MAIS_CONTROLE = true` (só depois de contratar o plano horário da API), o script roda
 `fetchDataFromAPI` antes de enviar.
 
-A API guarda só o último envio (`finance_data.raw`, ~1–2 MB comprimido) e o painel calculado (`result`).
-O painel é recalculado quando muda o dia (vencido/a vencer dependem da data-base) ou a tabela Contas × Empresa
-(`finance_accounts`). Cada cálculo grava o resumo do dia em `finance_daily` (cópia datada dos indicadores).
+**Importação manual** (Financeiro → Importação, `POST /finance/import`): a mesma planilha baixada em .xlsx ou o
+relatório "Financeiro - Pagamentos" do Mais Controle. O navegador lê o .xlsx (ExcelJS, carregado só nessa hora,
+`apps/web/src/lib/fin-import.ts`) e envia as linhas em JSON comprimido: o .xlsx completo pode passar do limite da Vercel.
+
+**Banco** (`services/finance-store.ts`): cada parcela é uma linha de `finance_records` (tipo PAGAR/RECEBER, chave única
+por organização). Importar de novo insere o que é novo, atualiza o que mudou (hash) e não regrava o que é igual.
+A planilha completa (envio automático ou importação) marca `removed_at` no que não veio mais (fica guardado, fora dos
+cálculos); o relatório só acrescenta e atualiza. Abas de referência (Obras, Itens Orçamento, Cronograma, Propostas)
+ficam em `finance_tabs`. O histórico das importações fica em `imports` (tipos `FIN_SYNC`, `FIN_PLANILHA`, `FIN_RELATORIO`).
+`finance_data` guarda o painel calculado (`result`), recalculado quando muda o dia, a tabela Contas × Empresa
+(`finance_accounts`) ou os dados. Cada cálculo grava o resumo do dia em `finance_daily` (cópia datada dos indicadores).
+Envios antigos guardados inteiros em `finance_data.raw` são convertidos em registros na primeira abertura.
 Limite do corpo: 10 MB na API e 4,5 MB na Vercel; o envio comprimido fica bem abaixo disso.

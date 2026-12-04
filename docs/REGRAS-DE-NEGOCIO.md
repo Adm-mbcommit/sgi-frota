@@ -199,6 +199,14 @@ Regras em `packages/core/src/financeiro.ts`, portadas do `painel_data.py` valida
 - **Obras**: orçado = soma das linhas "Etapa" de Itens Orçamento (custo e preço); comprometido = pago + a pagar da obra;
   a faturar = preço − faturado; etapas atrasadas = etapas do Cronograma com fim planejado antes da data-base e sem fim
   realizado. Lista as obras em andamento ou a iniciar e as demais com contas em aberto; obras "[Obra Modelo]" ficam fora.
+- **Parcelas guardadas sem duplicar**: cada linha de Lançamentos vira uma parcela, com a baixa da linha de Pagamentos do
+  mesmo (lançamento, parcela), de preferência da mesma obra; pagamentos sem linha em Lançamentos entram como parcelas
+  pagas. A chave da parcela a pagar é o conteúdo (fornecedor, descrição, documento, vencimento, valor e obra), igual
+  na planilha da API e no relatório "Financeiro - Pagamentos" (que não traz o id do lançamento): importar os dois não
+  duplica. Linhas idênticas (rateio igual) recebem #2, #3… A receber: chave = id do faturamento + parcela.
+  Se o vencimento ou o valor de uma parcela mudar, a chave muda: a parcela antiga sai no próximo envio completo da
+  planilha (o relatório sozinho não remove nada).
+- **Relatório "Financeiro - Pagamentos"**: com Data de Pagamento → paga (valor pago = Valor Total Pago); obra "-" = sem obra.
 - **Datas e números da planilha**: aceita `AAAA-MM-DD` e `DD/MM/AAAA`; números `1500`, `167591,23` ou `1.234,56`.
 
 Números de referência do relatório de 03/12/2026 (para conferir o primeiro envio): a pagar em aberto R$ 6.088.956,88
