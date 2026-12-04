@@ -102,7 +102,7 @@ export function Importacoes() {
         <div className="panel"><h3 style={{ marginTop: 0 }}>Chronos (rastreador)</h3><p className="note">Exporte o relatório "Períodos de utilização (BDV)" em .xlsx.</p>
           <div className="drop"><label className="btn pri" htmlFor="ch">Escolher arquivo</label><input id="ch" type="file" accept=".xlsx" hidden onChange={(e) => send('/imports/chronos', e.target.files?.[0])} /></div></div>
       </div>}
-      {msg && <div className="banner" style={{ marginTop: 14, whiteSpace: 'pre-line' }}>{msg}</div>}
+      {msg && <div className="banner info" style={{ marginTop: 14, whiteSpace: 'pre-line' }}>{msg}</div>}
       {can('ADMIN') && <SyncPanel />}
       <h2>Histórico</h2>
       <Loading q={q} />

@@ -156,7 +156,7 @@ function BirthdayAdmin({ list }: { list: Birthday[] }) {
           {list.length > 0 && <button className="btn sm" onClick={() => setOpen(!open)}>{open ? 'Esconder lista' : 'Ver lista'}</button>}
         </div>
         <p className="note">A planilha precisa ter o nome e a data de nascimento de cada pessoa (como a Aniversarios.xlsx). Quem já está cadastrado é atualizado, sem duplicar.</p>
-        {msg && <div className="banner">{msg}</div>}
+        {msg && <div className="banner info">{msg}</div>}
         {open && <div className="cal-list">{list.map((b) => (
           <button key={b.id} className="cal-list-row" onClick={() => setEdit(b)}><span>{pad(b.day)}/{pad(b.month)}</span><span>{b.name}</span></button>
         ))}</div>}
@@ -189,7 +189,7 @@ export function CalendarSummary() {
   const todayAppts = aq.data ?? [];
   if (!week.length && !hol && !todayAppts.length) return null;
   return (
-    <div className="banner cal-banner">
+    <div className="banner info cal-banner">
       {todayAppts.length > 0 && <span>🕑 <b>Hoje:</b> {todayAppts.map(apptLabel).join(' · ')}</span>}
       {week.length > 0 && <span>🎂 <b>Aniversários:</b> {week.map((e) => `${firstNames(e.label)} (${whenLabel(e.date, today).toLowerCase()})`).join(' · ')}</span>}
       {hol && <span>📅 <b>Próximo feriado:</b> {hol.label} – {whenLabel(hol.date, today).toLowerCase()}</span>}
