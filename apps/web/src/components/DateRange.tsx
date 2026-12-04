@@ -29,7 +29,13 @@ function presets(today: string): [string, Range][] {
   ];
 }
 
-export function DateRangePicker({ value, onChange }: { value: Range; onChange: (r: Range) => void }) {
+export function DateRangePicker({ value, onChange, shortcuts, futureMuted = true }: {
+  value: Range; onChange: (r: Range) => void;
+  /** Atalhos próprios (padrão: períodos passados, como "Este mês" e "Últimos 30 dias"). */
+  shortcuts?: [string, Range][];
+  /** Mostra os dias futuros apagados (padrão). O Financeiro desliga: vencimentos futuros importam. */
+  futureMuted?: boolean;
+}) {
   const today = todayIso();
   const [open, setOpen] = useState(false);
   const [start, setStart] = useState<string | null>(null); // início escolhido, esperando o fim
@@ -68,7 +74,7 @@ export function DateRangePicker({ value, onChange }: { value: Range; onChange: (
           {days.map((d) => {
             const inRange = d >= lo && d <= hi;
             const edge = d === lo || d === hi;
-            const cls = 'dr-day' + (inRange ? ' in' : '') + (edge ? ' edge' : '') + (d === lo ? ' lo' : '') + (d === hi ? ' hi' : '') + (d === today ? ' today' : '') + (d > today ? ' future' : '');
+            const cls = 'dr-day' + (inRange ? ' in' : '') + (edge ? ' edge' : '') + (d === lo ? ' lo' : '') + (d === hi ? ' hi' : '') + (d === today ? ' today' : '') + (futureMuted && d > today ? ' future' : '');
             return <button key={d} type="button" className={cls} onClick={() => pick(d)} onMouseEnter={() => setHover(d)} aria-label={br(d)} aria-pressed={edge}>{+d.slice(8)}</button>;
           })}
         </div>
@@ -84,7 +90,7 @@ export function DateRangePicker({ value, onChange }: { value: Range; onChange: (
       {open && (
         <div className="dr-pop" role="dialog" aria-label="Escolher período" onMouseLeave={() => setHover(null)}>
           <div className="dr-presets">
-            {presets(today).map(([label, r]) => (
+            {(shortcuts ?? presets(today)).map(([label, r]) => (
               <button key={label} type="button" className={'dr-preset' + (r.from === value.from && r.to === value.to ? ' on' : '')}
                 onClick={() => { onChange(r); setStart(null); setOpen(false); }}>{label}</button>
             ))}
