@@ -2,25 +2,25 @@
 /* Identidade Matias Brasil: vermelho e cinza quente do logo + grafite do nome "MATIAS". */
 :root{
   --bg:#f5f4f0; --surface:#ffffff; --surface2:#f3f2ec; --line:#e4e2da; --fg:#2f2f35; --muted:#66665c;
-  --side:#ffffff; --side-fg:#45454c; --side-strong:#2f2f35; --side-line:#ecEAe3; --side-hover:#f3f2ec; --side-act:#6b6b60; --side-sub-act:#ebeae3;
-  --accent:#c8161d; --accent-fg:#ffffff; --brand:#d71920; --brand-dark:#b3171d; --graphite:#36363d; --greige:#8a8a7c; --btn:#6b6b60; --btn-hover:#55554c; --btn-fg:#ffffff;
-  --ok:#1e7a4c; --ok-bg:#dff3e7; --warn:#b3171d; --warn-bg:#fdeeed; --bad:#a3141a; --bad-bg:#f9d6d3; --info:#45454c; --info-bg:#eceae3; --conf-bg:#fff3a8; --conf:#6b5a00;
-  --c1:#36363d; --c2:#d71920; --c3:#a9a99c; --c4:#6b6b60;
+  --side:#ffffff; --side-fg:#45454c; --side-strong:#2f2f35; --side-line:#ecEAe3; --side-hover:#f3f2ec; --side-act:#727268; --side-sub-act:#e6e5e0;
+  --accent:#c8161d; --accent-fg:#ffffff; --brand:#d71920; --brand-dark:#b3171d; --graphite:#4a4b46; --greige:#959386; --gold:#c49937; --gold-dark:#8a6a1f; --sage:#b6b6aa; --blush:#eecfcc; --btn:#727268; --btn-hover:#4a4b46; --btn-fg:#ffffff;
+  --ok:#3d6b35; --ok-bg:#e2e9d8; --warn:#b3121b; --warn-bg:#f7e3e1; --bad:#a3101a; --bad-bg:#eecfcc; --info:#4a4b46; --info-bg:#e6e5e0; --conf-bg:#f3e6c4; --conf:#7a5a12;
+  --c1:#4a4b46; --c2:#c49937; --c3:#b6b6aa; --c4:#959386;
   --font:'Barlow',system-ui,-apple-system,'Segoe UI',sans-serif; --head:'Barlow Semi Condensed','Barlow',system-ui,sans-serif;
   --mono:'Barlow',system-ui,sans-serif;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#1a1a1e; --surface:#232328; --surface2:#2b2b31; --line:#3a3a41; --fg:#ecebe6; --muted:#a8a79c;
-  --side:#141417; --side-fg:#c9c8c0; --side-strong:#ffffff; --side-line:#2a2a30; --side-hover:#222227; --side-act:#5a5a52; --side-sub-act:#2f2f35;
-  --accent:#f0555a; --accent-fg:#1a1a1e; --brand:#e0262d; --brand-dark:#f0555a; --graphite:#2b2b31; --greige:#a9a99c; --btn:#a9a99c; --btn-hover:#bdbcb1; --btn-fg:#1a1a1e;
-  --ok:#6fd3a0; --ok-bg:#12352a; --warn:#ffa198; --warn-bg:#36201f; --bad:#ff8a80; --bad-bg:#40191a; --info:#c9c8c0; --info-bg:#2f2f35; --conf-bg:#463f0a; --conf:#f0dc6a;
-  --c1:#d8d7cf; --c2:#f0464c; --c3:#8a8a7c; --c4:#bdbcb1; color-scheme:dark}}
+  --side:#141417; --side-fg:#c9c8c0; --side-strong:#ffffff; --side-line:#2a2a30; --side-hover:#222227; --side-act:#727268; --side-sub-act:#323330;
+  --accent:#f0555a; --accent-fg:#1a1a1e; --brand:#e0262d; --brand-dark:#f0555a; --graphite:#2b2b31; --greige:#959386; --gold:#d4aa4a; --gold-dark:#e0bd6a; --sage:#727268; --blush:#4a2a2a; --btn:#b6b6aa; --btn-hover:#d1d1c7; --btn-fg:#1a1a1e;
+  --ok:#a9c98f; --ok-bg:#26301f; --warn:#ffa198; --warn-bg:#36201f; --bad:#ff8a80; --bad-bg:#40191a; --info:#c9c8c0; --info-bg:#2f2f35; --conf-bg:#3d3216; --conf:#e0bd6a;
+  --c1:#d1d1c7; --c2:#d4aa4a; --c3:#727268; --c4:#959386; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#1a1a1e; --surface:#232328; --surface2:#2b2b31; --line:#3a3a41; --fg:#ecebe6; --muted:#a8a79c;
-  --side:#141417; --side-fg:#c9c8c0; --side-strong:#ffffff; --side-line:#2a2a30; --side-hover:#222227; --side-act:#5a5a52; --side-sub-act:#2f2f35;
-  --accent:#f0555a; --accent-fg:#1a1a1e; --brand:#e0262d; --brand-dark:#f0555a; --graphite:#2b2b31; --greige:#a9a99c; --btn:#a9a99c; --btn-hover:#bdbcb1; --btn-fg:#1a1a1e;
-  --ok:#6fd3a0; --ok-bg:#12352a; --warn:#ffa198; --warn-bg:#36201f; --bad:#ff8a80; --bad-bg:#40191a; --info:#c9c8c0; --info-bg:#2f2f35; --conf-bg:#463f0a; --conf:#f0dc6a;
-  --c1:#d8d7cf; --c2:#f0464c; --c3:#8a8a7c; --c4:#bdbcb1; color-scheme:dark}
+  --side:#141417; --side-fg:#c9c8c0; --side-strong:#ffffff; --side-line:#2a2a30; --side-hover:#222227; --side-act:#727268; --side-sub-act:#323330;
+  --accent:#f0555a; --accent-fg:#1a1a1e; --brand:#e0262d; --brand-dark:#f0555a; --graphite:#2b2b31; --greige:#959386; --gold:#d4aa4a; --gold-dark:#e0bd6a; --sage:#727268; --blush:#4a2a2a; --btn:#b6b6aa; --btn-hover:#d1d1c7; --btn-fg:#1a1a1e;
+  --ok:#a9c98f; --ok-bg:#26301f; --warn:#ffa198; --warn-bg:#36201f; --bad:#ff8a80; --bad-bg:#40191a; --info:#c9c8c0; --info-bg:#2f2f35; --conf-bg:#3d3216; --conf:#e0bd6a;
+  --c1:#d1d1c7; --c2:#d4aa4a; --c3:#727268; --c4:#959386; color-scheme:dark}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;font-variant-numeric:tabular-nums;line-height:1.45;margin:0}
@@ -495,3 +495,5 @@ a.btn{text-decoration:none}
 .fin-keys dt{color:var(--fg)}.fin-keys dd{margin:0;font-weight:700;text-align:right;white-space:nowrap}.fin-keys dd.bad{color:var(--bad)}
 .fin-keys dd small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
 .banner.info{background:var(--info-bg);color:var(--fg)}
+.kpis .kpi:nth-child(3):not(.bad){border-top-color:var(--gold)}
+.kpi em a{color:var(--gold-dark)}
