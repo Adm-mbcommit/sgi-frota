@@ -2,7 +2,7 @@
 /* Identidade Matias Brasil: vermelho e cinza quente do logo + grafite do nome "MATIAS". */
 :root{
   --bg:#f5f4f0; --surface:#ffffff; --surface2:#f3f2ec; --line:#e4e2da; --fg:#2f2f35; --muted:#66665c;
-  --side:#ffffff; --side-fg:#45454c; --side-strong:#2f2f35; --side-line:#ecEAe3; --side-hover:#f3f2ec; --side-act:#d71920; --side-sub-act:#fbedec;
+  --side:#ffffff; --side-fg:#45454c; --side-strong:#2f2f35; --side-line:#ecEAe3; --side-hover:#f3f2ec; --side-act:#6b6b60; --side-sub-act:#ebeae3;
   --accent:#c8161d; --accent-fg:#ffffff; --brand:#d71920; --brand-dark:#b3171d; --graphite:#36363d; --greige:#8a8a7c; --btn:#6b6b60; --btn-hover:#55554c; --btn-fg:#ffffff;
   --ok:#1e7a4c; --ok-bg:#dff3e7; --warn:#b3171d; --warn-bg:#fdeeed; --bad:#a3141a; --bad-bg:#f9d6d3; --info:#45454c; --info-bg:#eceae3; --conf-bg:#fff3a8; --conf:#6b5a00;
   --c1:#36363d; --c2:#d71920; --c3:#a9a99c; --c4:#6b6b60;
@@ -11,13 +11,13 @@
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#1a1a1e; --surface:#232328; --surface2:#2b2b31; --line:#3a3a41; --fg:#ecebe6; --muted:#a8a79c;
-  --side:#141417; --side-fg:#c9c8c0; --side-strong:#ffffff; --side-line:#2a2a30; --side-hover:#222227; --side-act:#d71920; --side-sub-act:#3a1c1e;
+  --side:#141417; --side-fg:#c9c8c0; --side-strong:#ffffff; --side-line:#2a2a30; --side-hover:#222227; --side-act:#5a5a52; --side-sub-act:#2f2f35;
   --accent:#f0555a; --accent-fg:#1a1a1e; --brand:#e0262d; --brand-dark:#f0555a; --graphite:#2b2b31; --greige:#a9a99c; --btn:#a9a99c; --btn-hover:#bdbcb1; --btn-fg:#1a1a1e;
   --ok:#6fd3a0; --ok-bg:#12352a; --warn:#ffa198; --warn-bg:#36201f; --bad:#ff8a80; --bad-bg:#40191a; --info:#c9c8c0; --info-bg:#2f2f35; --conf-bg:#463f0a; --conf:#f0dc6a;
   --c1:#d8d7cf; --c2:#f0464c; --c3:#8a8a7c; --c4:#bdbcb1; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#1a1a1e; --surface:#232328; --surface2:#2b2b31; --line:#3a3a41; --fg:#ecebe6; --muted:#a8a79c;
-  --side:#141417; --side-fg:#c9c8c0; --side-strong:#ffffff; --side-line:#2a2a30; --side-hover:#222227; --side-act:#d71920; --side-sub-act:#3a1c1e;
+  --side:#141417; --side-fg:#c9c8c0; --side-strong:#ffffff; --side-line:#2a2a30; --side-hover:#222227; --side-act:#5a5a52; --side-sub-act:#2f2f35;
   --accent:#f0555a; --accent-fg:#1a1a1e; --brand:#e0262d; --brand-dark:#f0555a; --graphite:#2b2b31; --greige:#a9a99c; --btn:#a9a99c; --btn-hover:#bdbcb1; --btn-fg:#1a1a1e;
   --ok:#6fd3a0; --ok-bg:#12352a; --warn:#ffa198; --warn-bg:#36201f; --bad:#ff8a80; --bad-bg:#40191a; --info:#c9c8c0; --info-bg:#2f2f35; --conf-bg:#463f0a; --conf:#f0dc6a;
   --c1:#d8d7cf; --c2:#f0464c; --c3:#8a8a7c; --c4:#bdbcb1; color-scheme:dark}
@@ -44,7 +44,7 @@ body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px
 .side .modgrp.open .mod-link.act{background:var(--side-act);color:#fff}
 .side .sub{display:flex;flex-direction:column;gap:1px;margin:4px 0 8px 28px;padding-left:0}
 .side .sub a{font-weight:400;padding:6px 10px;font-size:14px}
-.side .sub a.act{background:var(--side-sub-act);color:var(--brand-dark);font-weight:600}
+.side .sub a.act{background:var(--side-sub-act);color:var(--side-strong);font-weight:600}
 .side .sub .grp{padding:8px 10px 2px}
 .modcard header{display:flex;justify-content:space-between;align-items:center}
 .modcard.soon{opacity:.8}
