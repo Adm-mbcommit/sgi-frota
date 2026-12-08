@@ -162,6 +162,8 @@ Tabela `traffic_fines`, uma linha por **número do auto**. Regras em `packages/c
 - Situação (`fineSituation`): encerrada (Paga/Cancelada) = OK. Com boleto, conta o **vencimento do boleto**; sem boleto, o
   **limite para defesa/indicação do condutor**. Prazo passou = VENCIDO (exceto sem boleto com condutor indicado ou recurso:
   "Aguardando o DETRAN"); até **15 dias** = ATENCAO; sem prazo = "Aguardando boleto".
+- O vencimento do boleto é o **do boleto atual**: quando o DETRAN reemite um boleto vencido, vale a nova data (o "Venc. Original"
+  impresso no boleto não conta). Ex.: Uno 55240047N, reemitido em 08/12/2026 para 04/01/2027 (migração `0023_boleto_uno_reemitido`).
 - "Valor em aberto" soma o valor do boleto, ou o da multa quando ainda não há boleto.
 - Perfis: ADMIN e GESTOR alteram; LEITOR consulta; MOTORISTA não vê. A leitura automática só o ADMIN liga.
 
