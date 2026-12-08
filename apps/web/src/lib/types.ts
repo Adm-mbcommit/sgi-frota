@@ -37,3 +37,16 @@ export interface Company { id: string; shortName: string; name: string; cnpj: st
 export interface CertificatesBoard {
   today: string; kinds: { kind: string; label: string; issuer: string; validityDays: number; alertDays: number }[]; companies: Company[];
 }
+
+export interface Fine {
+  id: string; vehicleId: string | null; vehicleName: string | null; plate: string; autoNumber: string; description: string | null; location: string | null;
+  occurredAt: string | null; occurredRaw: string | null; amount: number | null; detranStatus: string | null; defenseDeadline: string | null;
+  dueDate: string | null; dueAmount: number | null; status: string; statusLabel: string; driverId: string | null; driverName: string | null;
+  autoLink: string | null; boletoLink: string | null; notes: string | null; sheetStatus: string | null; sheetNotes: string | null; checkedOn: string | null;
+  source: string; situation: 'OK' | 'ATENCAO' | 'VENCIDO' | 'PENDENTE'; deadline: string | null; days: number | null; text: string;
+}
+export interface FinesBoard {
+  today: string; statuses: { status: string; label: string }[]; fines: Fine[]; lastCheckedOn: string | null;
+  totals: { open: number; openAmount: number; late: number };
+  sync: { configured: boolean; lastCheckAt: string | null; lastUpdateAt: string | null };
+}

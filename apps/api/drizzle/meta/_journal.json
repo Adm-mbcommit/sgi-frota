@@ -148,6 +148,20 @@
       "when": 1796737067899,
       "tag": "0020_municipais_08_12_correcao",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796751442599,
+      "tag": "0021_multas",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796751443222,
+      "tag": "0022_multas_detran_08_12",
+      "breakpoints": true
     }
   ]
 }

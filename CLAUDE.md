@@ -1,7 +1,7 @@
 # SGI Matias Brasil — guia para o Claude
 
 Sistema de Gestão Interno da Matias Brasil Engenharia, organizado em **módulos por setor**.
-Hoje existem os módulos **Frota** (4 veículos, ~8 motoristas; inclui o Checklist periódico quinzenal com fotos, `pages/Checklist.tsx`) **Administrativo** (Certidões/CNDs da Matias 26 e Matias 44, `pages/Certidoes.tsx`) e **Financeiro** (só ADMIN; contas a pagar/receber,
+Hoje existem os módulos **Frota** (5 veículos, ~8 motoristas; inclui o Checklist periódico quinzenal com fotos, `pages/Checklist.tsx`, e as Multas do DETRAN SC, `pages/Multas.tsx`) **Administrativo** (Certidões/CNDs da Matias 26 e Matias 44, `pages/Certidoes.tsx`) e **Financeiro** (só ADMIN; contas a pagar/receber,
 fluxo de caixa e obras a partir da planilha "Mais Controle - Modelo API", `pages/Financeiro.tsx`); virão RH e outros.
 O repositório e o projeto Vercel ainda se chamam `sgi-frota` (nome antigo).
 Nasceu do artefato "SGI Frota Matias" (página única no Claude); `legacy/` guarda o original e o snapshot de dados.
@@ -69,7 +69,7 @@ e `can(...)` no front.
 
 - O **SGI é o sistema oficial** da frota. A planilha "Gestão Frota MATIAS" deixou de ser usada (17/11/2026); os dados úteis
   dela foram gravados pela migração `0006_dados_planilha_gestao` (base das revisões, histórico, modelos).
-- Continua entrando sozinho: Comando de Bordo (sincronização). Importação manual: Chronos e **Mais Controle**
+- Continua entrando sozinho: Comando de Bordo (sincronização) e Multas (planilha "Controle de Multas - Frota Matias", atualizada pela consulta semanal ao DETRAN). Importação manual: Chronos e **Mais Controle**
   (relatório Pagamentos → Custos da Frota, sem combustível; ver REGRAS-DE-NEGOCIO).
 
 ## Próximos passos (docs/ROADMAP.md)

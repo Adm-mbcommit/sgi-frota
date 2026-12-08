@@ -15,3 +15,4 @@ export * from './certificates.js';
 export * from './usage.js';
 export * from './inspections.js';
 export * from './financeiro.js';
+export * from './fines.js';
