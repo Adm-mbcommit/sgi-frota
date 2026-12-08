@@ -152,8 +152,8 @@ function SheetSyncPanel({ s }: { s: FinesBoard['sync'] }) {
       <summary><b>Leitura automática da planilha</b>{' '}
         {s.configured ? <><span className="chip ok">Ligada</span> <span className="note">última leitura {s.lastCheckAt ? fdt(s.lastCheckAt) : 'ainda nenhuma'}</span></> : <span className="chip">Desligada</span>}
       </summary>
-      <p className="note">Toda sexta às 7h40 a consulta ao DETRAN atualiza a planilha e salva os PDFs novos na pasta MULTAS.
-        Com a leitura ligada, o SGI lê a planilha todo dia às 9h: multas novas entram sozinhas e as que sumirem do DETRAN viram <b>Paga</b>.
+      <p className="note">Toda sexta às 10h a consulta ao DETRAN atualiza a planilha e salva os PDFs novos na pasta MULTAS.
+        Com a leitura ligada, o SGI lê a planilha a cada hora: multas novas entram sozinhas e as que sumirem do DETRAN viram <b>Paga</b>.
         PDFs com o nome no padrão <b>PLACA - Nº AUTO - auto.pdf</b> (ou <b>boleto.pdf</b>) ficam ligados à multa.</p>
       {s.configured && <p className="note">Última multa alterada pela leitura: {s.lastUpdateAt ? fdt(s.lastUpdateAt) : 'ainda nenhuma'}.</p>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

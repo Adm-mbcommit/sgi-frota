@@ -1,6 +1,6 @@
 /**
  * Script (Google Apps Script) que lê a planilha "Controle de Multas - Frota Matias" e a pasta FROTA → MULTAS no Drive
- * e manda as multas ao SGI, todo dia às 9h (a consulta ao DETRAN atualiza a planilha às sextas, 7h40).
+ * e manda as multas ao SGI a cada hora (a consulta ao DETRAN atualiza a planilha às sextas, 10h).
  * Só lê o Drive: não altera a planilha nem os PDFs.
  */
 /** Planilha e pasta criadas em 08/12/2026 (podem ser trocadas no próprio script). */
@@ -12,7 +12,7 @@ export const FINES_SHEET_URL = `https://docs.google.com/spreadsheets/d/${FINES_S
 export function finesSyncScript(url: string, token: string) {
   return `/**
  * SGI Matias Brasil (Frota) — leitura automática das multas.
- * Todo dia às 9h lê a planilha "Controle de Multas - Frota Matias" e os PDFs da pasta MULTAS e atualiza o SGI.
+ * A cada hora lê a planilha "Controle de Multas - Frota Matias" e os PDFs da pasta MULTAS e atualiza o SGI.
  * Para ativar: salve (ícone de disquete), escolha a função "instalarMultasSGI" e clique em Executar.
  * Para ler agora: escolha "lerMultasSGI" e clique em Executar.
  */
@@ -49,9 +49,9 @@ function instalarMultasSGI() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'lerMultasSGI') ScriptApp.deleteTrigger(t);
   });
-  ScriptApp.newTrigger('lerMultasSGI').timeBased().everyDays(1).atHour(9).create();
+  ScriptApp.newTrigger('lerMultasSGI').timeBased().everyHours(1).create();
   lerMultasSGI();
-  console.log('Pronto! As multas agora são lidas da planilha todo dia às 9h.');
+  console.log('Pronto! As multas agora são lidas da planilha a cada hora.');
 }
 `;
 }
