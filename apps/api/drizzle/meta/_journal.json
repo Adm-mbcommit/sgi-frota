@@ -134,6 +134,13 @@
       "when": 1796394055320,
       "tag": "0018_financeiro_registros",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796733068599,
+      "tag": "0019_municipais_08_12",
+      "breakpoints": true
     }
   ]
 }
