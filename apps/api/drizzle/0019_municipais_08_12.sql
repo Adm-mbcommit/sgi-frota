@@ -1,1 +1,1 @@
--- Custom SQL migration file, put your code below! --
+-- (vazia por engano; as municipais de 08/12 estão em 0020_municipais_08_12_correcao)
