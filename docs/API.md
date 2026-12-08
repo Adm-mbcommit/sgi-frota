@@ -101,6 +101,15 @@ Feriados nacionais são calculados no front (`nationalHolidays` do `@sgi/core`, 
 | POST | /inspections/:id/photos?slot=frente&caption= | ADMIN, GESTOR | multipart, campo `file` (JPG/PNG/WEBP, até 6 MB) |
 | GET / DELETE | /inspection-photos/:id | leitura / ADMIN, GESTOR | Devolve a imagem (precisa do token) |
 
+## Frota: multas de trânsito
+
+| Método | Rota | Perfil | Observação |
+|---|---|---|---|
+| GET | /fines | ADMIN, GESTOR, LEITOR | Multas com `situation` (OK, ATENCAO, VENCIDO, PENDENTE), `deadline`, `days`, `text`; `totals` em aberto, `lastCheckedOn`, estado da leitura (`sync`) |
+| POST / PATCH / DELETE | /fines(/:id) | ADMIN, GESTOR | `{vehicleId, autoNumber, description?, location?, occurredOn?, amount?, detranStatus?, defenseDeadline?, dueDate?, dueAmount?, status, driverId?, autoLink?, boletoLink?, notes?}`; número do auto repetido → 409 |
+| POST / DELETE | /fines/sync/token | ADMIN | Gera (mostra uma vez) ou desliga a chave da leitura automática |
+| POST | /fines/sync | cabeçalho `X-Sync-Token` | `{rows: [[cabeçalho…], [valores…]], files: [{name, url}]}` (planilha de controle e PDFs da pasta MULTAS); responde `read`, `created`, `changed`, `unknownPlates` |
+
 ## Manutenção (complemento)
 
 | Método | Rota | Perfil | Observação |

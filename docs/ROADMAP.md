@@ -43,6 +43,8 @@ O sistema passou a se chamar **SGI Matias Brasil**, com um módulo por setor. Fr
 - [x] Calendário (fora dos setores): feriados nacionais calculados, aniversários da equipe (importa .xlsx), compromissos (clicar no dia; pessoais ou da equipe) e lembretes no Início
 - [x] Administrativo: Certidões (CNDs) da Matias 26 e da Matias 44, com quadro, alertas antes de vencer (menu, Início) e links dos PDFs no Drive
 - [x] Administrativo: leitura automática das CNDs na pasta do Drive (Apps Script diário, chave própria)
+- [x] Frota: Multas (DETRAN SC) com prazos de defesa e boleto, andamento, condutor, PDFs no Drive e leitura automática da planilha de controle
+- [ ] Frota: lançar a multa paga em Custos (categoria Multa) a partir da tela de Multas
 - [ ] Administrativo: alerta das CNDs por e-mail; outros controles do setor (levantar com o usuário)
 - [ ] RH: levantar com o usuário o que o setor precisa
 - [x] Financeiro (só ADMIN): painel com a pagar (agenda de terças e quintas, mês a mês, fornecedores vencidos), a receber,

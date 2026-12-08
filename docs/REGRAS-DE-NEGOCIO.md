@@ -147,6 +147,24 @@ Regra em `packages/core/src/inspections.ts`:
   ≈ 25 MB/mês no Neon.
 - Perfis: ADMIN e GESTOR fazem, editam e excluem; LEITOR consulta; MOTORISTA não vê.
 
+## Multas de trânsito (Frota → Multas)
+
+Tabela `traffic_fines`, uma linha por **número do auto**. Regras em `packages/core/src/fines.ts`.
+
+- Origem: uma tarefa agendada do Claude consulta o DETRAN SC **toda sexta às 7h40** (no Chrome do computador do escritório),
+  atualiza a planilha **Controle de Multas - Frota Matias** (Drive, FROTA → MULTAS) e salva os PDFs na mesma pasta,
+  com o nome `PLACA - Nº AUTO - auto.pdf` / `boleto.pdf`. Um Apps Script (gerado na tela, chave `settings.finesSyncTokenHash`)
+  manda a planilha e a lista de PDFs ao SGI todo dia às 9h. Primeira carga (consulta de 08/12/2026) na migração `0022_multas_detran_08_12`.
+- Campos do DETRAN (descrição, local, data, valores, situação no DETRAN, prazos, boleto) **seguem a planilha**. O andamento
+  (`status`: Em aberto, Condutor indicado, Em recurso, A pagar, Paga, Cancelada), o condutor e as observações são do SGI e
+  não são sobrescritos, com duas exceções: boleto novo numa multa "Em aberto" → **A pagar**; planilha diz "Baixada/paga"
+  (a multa sumiu do DETRAN) → **Paga**. Multa nova entra com o andamento tirado do "Status interno" da planilha.
+- Situação (`fineSituation`): encerrada (Paga/Cancelada) = OK. Com boleto, conta o **vencimento do boleto**; sem boleto, o
+  **limite para defesa/indicação do condutor**. Prazo passou = VENCIDO (exceto sem boleto com condutor indicado ou recurso:
+  "Aguardando o DETRAN"); até **15 dias** = ATENCAO; sem prazo = "Aguardando boleto".
+- "Valor em aberto" soma o valor do boleto, ou o da multa quando ainda não há boleto.
+- Perfis: ADMIN e GESTOR alteram; LEITOR consulta; MOTORISTA não vê. A leitura automática só o ADMIN liga.
+
 ## Certidões (CNDs) — Administrativo
 
 Uma certidão vigente por tipo e empresa (tabela `certificates`; renovar = atualizar a linha, o histórico fica em `audit_log`).

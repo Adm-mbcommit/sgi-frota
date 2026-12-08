@@ -11,6 +11,7 @@ import { dueInfo, useMyTasks } from './Tarefas';
 import { CalendarSummary } from './Calendario';
 import { MaintenanceSummary } from './Manutencao';
 import { CertificatesSummary, certAlerts, useCertificates } from './Certidoes';
+import { FinesSummary } from './Multas';
 import { FinanceSummaryCard } from './Financeiro';
 
 export default function Inicio() {
@@ -20,6 +21,7 @@ export default function Inicio() {
       <Header title={`Olá, ${me?.user.name.split(' ')[0] ?? ''}`} sub="SGI Matias Brasil · escolha um setor." />
       <MaintenanceSummary />
       <CertificatesSummary />
+      <FinesSummary />
       <CalendarSummary />
       <MyTasksSummary />
       <div className="cards">{MODULES.filter((m) => !m.roles || can(...m.roles)).map((m) => <ModuleCard key={m.id} m={m} />)}</div>

@@ -11,6 +11,7 @@ import { upcoming, useBirthdays } from '../pages/Calendario';
 import { certAlerts, useCertificates } from '../pages/Certidoes';
 import { docAlerts, useDocuments } from '../pages/Cadastros';
 import { inspectionAlerts, useInspectionBoard } from '../pages/Checklist';
+import { fineAlerts, useFines } from '../pages/Multas';
 import { useFinance } from '../pages/Financeiro';
 import { UNKNOWN_COMPANY } from '@sgi/core';
 
@@ -46,9 +47,10 @@ export default function Layout() {
   const docs = useDocuments();
   const insp = useInspectionBoard();
   const fin = useFinance();
+  const fines = useFines();
   const bdayToday = upcoming(bdays.data ?? [], 0).some((e) => e.kind === 'birthday');
   const myLate = (tasks.data ?? []).filter((t) => dueInfo(t)?.cls === 'bad' || dueInfo(t)?.cls === 'warn').length;
-  const badge: Record<string, number> = { alerts: dash.data?.kpis.maintenanceAlerts ?? 0, tasks: dash.data?.openTasks.length ?? 0, cnds: certAlerts(cnds.data).length, checklist: inspectionAlerts(insp.data).length, docs: docAlerts(docs.data).length,
+  const badge: Record<string, number> = { alerts: dash.data?.kpis.maintenanceAlerts ?? 0, tasks: dash.data?.openTasks.length ?? 0, cnds: certAlerts(cnds.data).length, checklist: inspectionAlerts(insp.data).length, docs: docAlerts(docs.data).length, multas: fineAlerts(fines.data).length,
     fincontas: fin.data?.data?.accounts.filter((a) => a.company === UNKNOWN_COMPANY && (a.payable || a.receivable || a.paid12m)).length ?? 0 };
   const visible = (it: NavItem) => typeof it === 'string' || ((!it.roles || can(...it.roles)) && !(it.hide && can(...it.hide)));
   const link = (it: Exclude<NavItem, string>, base: string) => {

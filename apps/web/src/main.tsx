@@ -20,6 +20,7 @@ import Calendario from './pages/Calendario';
 import Certidoes from './pages/Certidoes';
 import Uso from './pages/Uso';
 import Checklist from './pages/Checklist';
+import Multas from './pages/Multas';
 import { FinContas, FinObras, FinPagar, FinPainel, FinPropostas, FinReceber, FinSync } from './pages/Financeiro';
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, refetchOnWindowFocus: true, retry: 1 } } });
@@ -39,6 +40,7 @@ function Root() {
           <Route path="motoristas" element={<Motoristas />} />
           <Route path="documentos" element={<Navigate to="/frota/veiculos" replace />} />
           {!can('MOTORISTA') && <Route path="checklist" element={<Checklist />} />}
+          {!can('MOTORISTA') && <Route path="multas" element={<Multas />} />}
           <Route path="viagens" element={<Viagens />} />
           <Route path="abastecimentos" element={<Abastecimentos />} />
           <Route path="velocidade" element={<Velocidade />} />

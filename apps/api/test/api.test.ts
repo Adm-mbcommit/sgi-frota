@@ -570,4 +570,36 @@ d('API', () => {
     const hist = (await call('GET', '/finance/imports', admin)).json();
     expect(hist.map((h: { kind: string }) => h.kind)).toEqual(['FIN_PLANILHA', 'FIN_RELATORIO', 'FIN_RELATORIO', 'FIN_SYNC']);
   });
+  it('multas: cadastra, lê a planilha de controle e marca como paga quando some do DETRAN', async () => {
+    const fine = { vehicleId, autoNumber: 'N005395591', description: 'Lâmpada queimada', occurredOn: '2026-06-26', amount: 130.16, defenseDeadline: '2026-08-21', status: 'ABERTA' };
+    expect((await call('POST', '/fines', reader, fine)).statusCode).toBe(403);
+    const c = await call('POST', '/fines', admin, fine);
+    expect(c.statusCode).toBe(201);
+    expect(c.json().plate).toBe('TPR0F55');
+    expect((await call('POST', '/fines', admin, fine)).statusCode).toBe(409);
+
+    const { token } = (await call('POST', '/fines/sync/token', admin)).json();
+    const sync = (body: object, t = token) => app.inject({ method: 'POST', url: '/api/v1/fines/sync', headers: { 'x-sync-token': t }, payload: body });
+    expect((await sync({ rows: [] }, 'sgi_errada_errada_errada_errada')).statusCode).toBe(401);
+    const head = ['Data da consulta', 'Placa', 'Nº do Auto', 'Descrição', 'Valor (R$)', 'Limite para defesa', 'Vencimento do boleto', 'Valor do boleto (R$)', 'Status interno'];
+    const rows = (st: string) => [head,
+      ['11/12/2026', 'TPR0F55', 'N005395591', 'Lâmpada queimada', '130,16', '21/08/2026', '19/03/2027', '130,16', st],
+      ['11/12/2026', 'TRP0F55', 'X1234567', 'Celular', '293,47', '20/01/2027', '', '', 'Pendente'],
+      ['11/12/2026', 'AAA0A00', 'Z9999999', 'Outro carro', '88,38', '', '', '', 'Pendente']];
+    const files = [{ name: 'TPR0F55 - N005395591 - boleto.pdf', url: 'https://drive.google.com/file/d/abc1234567/view' }];
+    const r1 = (await sync({ rows: rows('A pagar'), files })).json();
+    expect(r1).toMatchObject({ read: 3, created: ['X1234567', 'Z9999999'], changed: ['N005395591'], unknownPlates: ['AAA0A00'] });
+    let list = (await call('GET', '/fines', reader)).json();
+    const n = list.fines.find((f: { autoNumber: string }) => f.autoNumber === 'N005395591');
+    expect(n).toMatchObject({ status: 'A_PAGAR', dueDate: '2027-03-19', boletoLink: files[0].url, situation: 'PENDENTE' });
+    expect(list.fines.find((f: { autoNumber: string }) => f.autoNumber === 'X1234567').vehicleId).toBe(vehicleId);
+    expect(list.totals.open).toBe(3);
+    expect((await sync({ rows: rows('A pagar'), files })).json().changed).toEqual([]);
+    await sync({ rows: rows('Baixada/paga'), files });
+    list = (await call('GET', '/fines', reader)).json();
+    expect(list.fines.find((f: { autoNumber: string }) => f.autoNumber === 'N005395591')).toMatchObject({ status: 'PAGA', situation: 'OK' });
+    expect(list.totals.open).toBe(2);
+    expect(list.sync.configured).toBe(true);
+    expect((await sync({ rows: [['Placa', 'Valor']] })).statusCode).toBe(400);
+  });
 });

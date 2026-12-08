@@ -506,3 +506,44 @@ export const financeTabs = pgTable('finance_tabs', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex('finance_tabs_org_tab_uq').on(t.organizationId, t.tab)]);
 
+
+/* ---------- frota: multas de trânsito (DETRAN SC) ---------- */
+
+/**
+ * Multa (auto de infração), uma linha por número do auto. Os campos do DETRAN vêm da planilha
+ * "Controle de Multas - Frota Matias" (leitura automática) ou são digitados; `status` e `notes` são do SGI.
+ */
+export const trafficFines = pgTable('traffic_fines', {
+  id: id(),
+  organizationId: org(),
+  vehicleId: uuid('vehicle_id').references(() => vehicles.id, { onDelete: 'set null' }),
+  plate: text('plate').notNull(),
+  autoNumber: text('auto_number').notNull(),
+  description: text('description'),
+  location: text('location'),
+  occurredAt: timestamp('occurred_at', { withTimezone: true }),
+  /** Data/hora como veio da planilha. */
+  occurredRaw: text('occurred_raw'),
+  amount: money('amount'),
+  /** Situação no DETRAN (AUTUAÇÃO NOTIFICADA, PENALIDADE NOTIFICADA…). */
+  detranStatus: text('detran_status'),
+  defenseDeadline: date('defense_deadline'),
+  dueDate: date('due_date'),
+  dueAmount: money('due_amount'),
+  /** Andamento interno: FINE_STATUSES do @sgi/core. */
+  status: text('status').notNull().default('ABERTA'),
+  /** Quem dirigia (para indicar o condutor). */
+  driverId: uuid('driver_id').references(() => drivers.id, { onDelete: 'set null' }),
+  /** Links dos PDFs no Google Drive (pasta FROTA → MULTAS). */
+  autoLink: text('auto_link'),
+  boletoLink: text('boleto_link'),
+  notes: text('notes'),
+  /** "Status interno" e "Observações" da planilha (atualizados a cada leitura). */
+  sheetStatus: text('sheet_status'),
+  sheetNotes: text('sheet_notes'),
+  /** Data da última consulta ao DETRAN em que a multa apareceu. */
+  checkedOn: date('checked_on'),
+  source: text('source').notNull().default('SGI'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [uniqueIndex('fines_org_auto_uq').on(t.organizationId, t.autoNumber), index('fines_org_vehicle_idx').on(t.organizationId, t.vehicleId)]);

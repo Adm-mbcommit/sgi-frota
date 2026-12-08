@@ -5,7 +5,7 @@
 import type { Role } from './lib/auth';
 
 /** Item do menu: [caminho relativo ao módulo, rótulo, contador opcional] ou o título de um grupo. */
-export type NavItem = string | { to: string; label: string; badge?: 'alerts' | 'tasks' | 'cnds' | 'checklist' | 'docs' | 'fincontas'; roles?: Role[]; hide?: Role[] };
+export type NavItem = string | { to: string; label: string; badge?: 'alerts' | 'tasks' | 'cnds' | 'checklist' | 'docs' | 'fincontas' | 'multas'; roles?: Role[]; hide?: Role[] };
 
 export interface AppModule {
   id: string; name: string; path: string; nav: NavItem[];
@@ -19,11 +19,12 @@ export interface AppModule {
 
 export const MODULES: AppModule[] = [
   {
-    id: 'frota', name: 'Frota', path: '/frota', about: 'Veículos, motoristas, viagens, abastecimentos, manutenção e custos.',
+    id: 'frota', name: 'Frota', path: '/frota', about: 'Veículos, motoristas, viagens, abastecimentos, manutenção, multas e custos.',
     nav: [
       { to: '', label: 'Painel' }, { to: 'manutencao', label: 'Manutenção', badge: 'alerts' },
       { to: 'veiculos', label: 'Veículos', badge: 'docs' }, { to: 'motoristas', label: 'Motoristas' },
       { to: 'checklist', label: 'Checklist periódico', badge: 'checklist', hide: ['MOTORISTA'] },
+      { to: 'multas', label: 'Multas', badge: 'multas', hide: ['MOTORISTA'] },
       'Registros',
       { to: 'viagens', label: 'Viagens' }, { to: 'abastecimentos', label: 'Abastecimentos' }, { to: 'velocidade', label: 'Velocidade' }, { to: 'uso', label: 'Uso dos veículos' }, { to: 'custos', label: 'Custos' },
       'Gestão',

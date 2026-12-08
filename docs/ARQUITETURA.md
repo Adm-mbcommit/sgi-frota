@@ -15,7 +15,7 @@ Em servidor próprio (alternativa): Caddy (HTTPS) → nginx (web) → API Fastif
 O SGI Matias Brasil é dividido em módulos, um por setor (Frota, e depois Administrativo, RH…).
 No front, cada módulo é declarado em `apps/web/src/modules.ts` (nome, caminho e menu) e tem as rotas em
 `/<módulo>/...`. O menu lateral mostra Início e os setores; o setor aberto mostra as suas telas recuadas, e setores com `soon: true` aparecem como "em breve". A tela de Início (`pages/Inicio.tsx`) tem um cartão por setor.
-Usuários, Minha conta, **Minhas tarefas** e **Calendário** ficam fora dos módulos. As tarefas são pessoais: tabelas `personal_tasks`, `routine_items` e `routine_checks`, sempre filtradas por organização **e** usuário. A Frota tem o **Checklist periódico** (`pages/Checklist.tsx`, API `src/modules/inspections.ts`, tabelas `inspections` e `inspection_photos`, com as fotos guardadas no próprio banco). O Administrativo tem a tela de Certidões (`pages/Certidoes.tsx`, API `src/modules/certificates.ts`, tabelas `companies` e `certificates`). O **Financeiro** (`pages/Financeiro.tsx`, API `src/modules/finance.ts`, regras em `packages/core/src/financeiro.ts`, tabelas `finance_data`, `finance_accounts` e `finance_daily`) só aparece para o ADMIN (`roles` no `modules.ts`). Na API, cada setor terá os seus arquivos em `src/modules/`
+Usuários, Minha conta, **Minhas tarefas** e **Calendário** ficam fora dos módulos. As tarefas são pessoais: tabelas `personal_tasks`, `routine_items` e `routine_checks`, sempre filtradas por organização **e** usuário. A Frota tem as **Multas** (`pages/Multas.tsx`, API `src/modules/fines.ts`, tabela `traffic_fines`) e o **Checklist periódico** (`pages/Checklist.tsx`, API `src/modules/inspections.ts`, tabelas `inspections` e `inspection_photos`, com as fotos guardadas no próprio banco). O Administrativo tem a tela de Certidões (`pages/Certidoes.tsx`, API `src/modules/certificates.ts`, tabelas `companies` e `certificates`). O **Financeiro** (`pages/Financeiro.tsx`, API `src/modules/finance.ts`, regras em `packages/core/src/financeiro.ts`, tabelas `finance_data`, `finance_accounts` e `finance_daily`) só aparece para o ADMIN (`roles` no `modules.ts`). Na API, cada setor terá os seus arquivos em `src/modules/`
 e as suas tabelas, sempre com `organization_id`.
 
 ## Decisões
@@ -76,6 +76,13 @@ Mesmo modelo da sincronização da planilha, com chave própria (`settings.certS
 Administrativo → Certidões → Leitura automática). O script (`apps/web/src/lib/cert-sync-script.ts`) roda todo dia às 7h:
 pede as pastas (`GET /certificates/sync/folders`), lista os PDFs e envia nome e link; se a API responder `need`, envia esses
 PDFs em base64 e a API lê o texto com `unpdf` (carregado só nessa hora). Só lê o Drive. Gravações entram no `audit_log` sem usuário.
+
+## Leitura automática das multas
+
+Mesmo modelo, chave própria (`settings.finesSyncTokenHash`, gerada em Frota → Multas). O script
+(`apps/web/src/lib/fines-sync-script.ts`) roda todo dia às 9h, lê a planilha "Controle de Multas - Frota Matias" e lista os PDFs
+da pasta FROTA → MULTAS, e envia tudo em `POST /fines/sync`. A consulta ao DETRAN em si (sexta, 7h40) é uma tarefa agendada
+do Claude que usa o Chrome do escritório e escreve na planilha; o SGI não acessa o DETRAN.
 
 ## Sincronização automática com a planilha do Google
 
