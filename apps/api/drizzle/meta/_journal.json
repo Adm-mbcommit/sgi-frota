@@ -162,6 +162,13 @@
       "when": 1796751443222,
       "tag": "0022_multas_detran_08_12",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796752433506,
+      "tag": "0023_boleto_uno_reemitido",
+      "breakpoints": true
     }
   ]
 }
