@@ -1,6 +1,6 @@
 /**
  * Script (Google Apps Script) que lê a planilha "Controle de Multas - Frota Matias" e a pasta FROTA → MULTAS no Drive
- * e manda as multas ao SGI a cada hora (a consulta ao DETRAN atualiza a planilha às sextas, 10h).
+ * e manda as multas ao SGI a cada hora (a consulta ao DETRAN atualiza a planilha às sextas, 13h).
  * Só lê o Drive: não altera a planilha nem os PDFs.
  */
 /** Planilha e pasta criadas em 08/12/2026 (podem ser trocadas no próprio script). */

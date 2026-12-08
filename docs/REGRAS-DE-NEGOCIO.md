@@ -151,7 +151,7 @@ Regra em `packages/core/src/inspections.ts`:
 
 Tabela `traffic_fines`, uma linha por **número do auto**. Regras em `packages/core/src/fines.ts`.
 
-- Origem: uma tarefa agendada do Claude consulta o DETRAN SC **toda sexta às 10h** (no Chrome do computador do escritório),
+- Origem: uma tarefa agendada do Claude consulta o DETRAN SC **toda sexta às 13h** (no Chrome do computador do escritório),
   atualiza a planilha **Controle de Multas - Frota Matias** (Drive, FROTA → MULTAS) e salva os PDFs na mesma pasta,
   com o nome `PLACA - Nº AUTO - auto.pdf` / `boleto.pdf`. Um Apps Script (gerado na tela, chave `settings.finesSyncTokenHash`)
   manda a planilha e a lista de PDFs ao SGI a cada hora. Primeira carga (consulta de 08/12/2026) na migração `0022_multas_detran_08_12`.

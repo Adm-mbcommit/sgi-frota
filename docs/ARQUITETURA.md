@@ -81,7 +81,7 @@ PDFs em base64 e a API lê o texto com `unpdf` (carregado só nessa hora). Só l
 
 Mesmo modelo, chave própria (`settings.finesSyncTokenHash`, gerada em Frota → Multas). O script
 (`apps/web/src/lib/fines-sync-script.ts`) roda a cada hora, lê a planilha "Controle de Multas - Frota Matias" e lista os PDFs
-da pasta FROTA → MULTAS, e envia tudo em `POST /fines/sync`. A consulta ao DETRAN em si (sexta, 10h, com o iMac do escritório ligado) é uma tarefa agendada
+da pasta FROTA → MULTAS, e envia tudo em `POST /fines/sync`. A consulta ao DETRAN em si (sexta, 13h, com o iMac do escritório ligado) é uma tarefa agendada
 do Claude que usa o Chrome do escritório e escreve na planilha; o SGI não acessa o DETRAN.
 
 ## Sincronização automática com a planilha do Google
