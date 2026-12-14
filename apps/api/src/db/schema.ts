@@ -78,6 +78,12 @@ export const vehicles = pgTable('vehicles', {
   status: vehicleStatusEnum('status').notNull().default('ATIVO'),
   /** Grafias alternativas da placa usadas nos formulários (ex.: "QXI - 9675"). */
   aliases: text('aliases').array().notNull().default(sql`'{}'::text[]`),
+  /**
+   * Controle de uso (viagens, abastecimentos, km, revisões por km e checklist quinzenal).
+   * false = veículo só para controle de documentos (ex.: Virtus da diretoria, sem Comando de Bordo):
+   * fica fora do painel, dos cálculos e do checklist, mas aparece em Documentos e Multas.
+   */
+  usageControl: boolean('usage_control').notNull().default(true),
   active: boolean('active').notNull().default(true),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

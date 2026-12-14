@@ -33,6 +33,7 @@ export function Veiculos() {
       <h2>Cadastro</h2>
       {reg.data && <DataTable rows={reg.data} cols={[
         { h: 'Nome', v: (r) => r.name }, { h: 'Placa', v: (r) => r.plate }, { h: 'Modelo', v: (r) => r.model }, { h: 'Situação', v: (r) => r.status, f: (r) => <Chip s={r.status} /> },
+        { h: 'Controle de uso', v: (r) => r.usageControl ? 'Sim' : 'Só documentos' },
         { h: 'Km de referência', v: (r) => r.refKm, f: (r) => nf(r.refKm), n: true }, { h: 'Outras grafias da placa', v: (r) => r.aliases.join(', '), w: true },
         { h: '', v: () => '', f: (r) => can(...WRITE) && <button className="btn sm" onClick={() => setEdit(r)}>Editar</button> },
       ]} />}
@@ -41,8 +42,9 @@ export function Veiculos() {
         { name: 'model', label: 'Modelo', value: edit.model }, { name: 'refKm', label: 'Km de referência (atualize a cada revisão)', type: 'number', value: edit.refKm, required: true },
         { name: 'status', label: 'Situação', type: 'select', value: edit.status ?? 'ATIVO', options: [['ATIVO', 'Ativo'], ['PARALISADO', 'Paralisado'], ['INATIVO', 'Inativo']] },
         { name: 'aliases', label: 'Outras grafias da placa (separe por vírgula)', value: edit.aliases?.join(', ') },
+        { name: 'usageControl', label: 'Controle de uso (viagens, abastecimentos, km e checklist). Desmarque para veículo só de documentos, sem Comando de Bordo.', type: 'check', value: edit.usageControl ?? true },
       ]} onSave={async (o) => {
-        const body = { name: o.name, plate: o.plate, model: nn(o.model), refKm: Number(o.refKm), status: o.status, aliases: list(o.aliases) };
+        const body = { name: o.name, plate: o.plate, model: nn(o.model), refKm: Number(o.refKm), status: o.status, aliases: list(o.aliases), usageControl: o.usageControl };
         await api(edit.id ? `/vehicles/${edit.id}` : '/vehicles', { method: edit.id ? 'PATCH' : 'POST', json: body });
         await qc.invalidateQueries();
       }} />}
@@ -82,6 +84,8 @@ export function Motoristas() {
 }
 
 const DOC_KINDS: [string, string][] = [['crlv', 'CRLV'], ['ipva', 'IPVA'], ['licensing', 'Licenciamento'], ['insurance', 'Seguro (apólice)']];
+/** Documentos sem vencimento: só o link do PDF. */
+const EXTRA_LINKS: [string, string][] = [['alienation', 'Contrato de alienação / financiamento']];
 
 type DocItem = { days: number | null; status: string };
 
@@ -131,7 +135,7 @@ function VehicleDocuments() {
           {q.data.map((r) => (
             <article key={r.plate} className="panel cnd-co">
               <header>
-                <div><h3>{r.vehicleName}</h3><small>Placa {r.plate} · {r.confirmed ? 'datas conferidas' : 'datas a confirmar'}</small></div>
+                <div><h3>{r.vehicleName}</h3><small>Placa {r.plate} · {r.confirmed ? 'datas conferidas' : 'datas a confirmar'}{r.usageControl === false && ' · só documentos (sem controle de uso)'}</small></div>
                 <div className="cnd-co-act">{write && <button className="btn sm" onClick={() => setEdit(r)}>Editar</button>}</div>
               </header>
               <ul className="cnd-list">
@@ -149,20 +153,29 @@ function VehicleDocuments() {
                     </li>
                   );
                 })}
+                {EXTRA_LINKS.filter(([k]) => r.links?.[k]).map(([k, label]) => (
+                  <li key={k}>
+                    <span className="cnd-kind">{label}</span><span className="cnd-date">—</span><span />
+                    <span className="cnd-act"><a className="cnd-icon" href={r.links![k]} target="_blank" rel="noopener noreferrer" title={`Abrir o PDF: ${label}`}>📄</a></span>
+                  </li>
+                ))}
               </ul>
+              {(r.insurer || r.policy) && <small className="note">Seguro: {[r.insurer, r.policy && `apólice ${r.policy}`].filter(Boolean).join(' · ')}</small>}
             </article>
           ))}
         </div>
       </>}
       {edit && <FormDialog title={'Documentos: ' + edit.vehicleName} onClose={() => setEdit(null)} fields={[
         { name: 'crlv', label: 'CRLV válido até (prazo do próximo licenciamento)', type: 'date', value: edit.crlv }, { name: 'ipva', label: 'IPVA', type: 'date', value: edit.ipva },
-        { name: 'licensing', label: 'Licenciamento', type: 'date', value: edit.licensing }, { name: 'insurance', label: 'Seguro', type: 'date', value: edit.insurance },
+        { name: 'licensing', label: 'Licenciamento', type: 'date', value: edit.licensing }, { name: 'insurance', label: 'Seguro (fim da vigência)', type: 'date', value: edit.insurance },
+        { name: 'insurer', label: 'Seguradora', value: edit.insurer }, { name: 'policy', label: 'Número da apólice', value: edit.policy },
         { name: 'confirmed', label: 'Datas conferidas com o documento', type: 'check', value: edit.confirmed },
         { name: 'linksInfo', label: 'Links dos PDFs: no Google Drive, abra o arquivo, clique em ⋮ → Compartilhar → Copiar link e cole aqui. Deixe vazio para tirar o link.', type: 'info' },
-        ...DOC_KINDS.map(([k, label]) => ({ name: 'link_' + k, label: `Link do PDF: ${label}`, value: edit.links?.[k] ?? '' })),
+        ...[...DOC_KINDS, ...EXTRA_LINKS].map(([k, label]) => ({ name: 'link_' + k, label: `Link do PDF: ${label}`, value: edit.links?.[k] ?? '' })),
       ]} onSave={async (o) => {
-        const links = Object.fromEntries(DOC_KINDS.map(([k]) => [k, String(o['link_' + k] ?? '').trim()]));
-        await api(`/documents/${edit.vehicleId}`, { method: 'PUT', json: { crlv: nn(o.crlv), ipva: nn(o.ipva), licensing: nn(o.licensing), insurance: nn(o.insurance), confirmed: o.confirmed, links } });
+        const links = Object.fromEntries([...DOC_KINDS, ...EXTRA_LINKS].map(([k]) => [k, String(o['link_' + k] ?? '').trim()]));
+        await api(`/documents/${edit.vehicleId}`, { method: 'PUT', json: { crlv: nn(o.crlv), ipva: nn(o.ipva), licensing: nn(o.licensing), insurance: nn(o.insurance),
+          insurer: nn(o.insurer), policy: nn(o.policy), confirmed: o.confirmed, links } });
         await qc.invalidateQueries();
       }} />}
     </>

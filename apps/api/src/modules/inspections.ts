@@ -92,7 +92,8 @@ export default async function inspectionRoutes(app: FastifyInstance) {
       .where(and(inArray(inspectionPhotos.inspectionId, last.map((l) => l.id)), eq(inspectionPhotos.slot, 'frente'))) : [];
     return {
       today, intervalDays: cfg.inspectionDays, alertDays: cfg.inspectionAlertDays,
-      vehicles: vs.filter((v) => v.status !== 'INATIVO').map((v) => {
+      // Só veículos com controle de uso (o Virtus da diretoria não faz checklist).
+      vehicles: vs.filter((v) => v.status !== 'INATIVO' && v.usageControl).map((v) => {
         const l = last.find((x) => x.vehicleId === v.id);
         return {
           vehicleId: v.id, name: v.name, plate: v.plate, model: v.model,
