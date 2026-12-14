@@ -182,7 +182,7 @@ export default async function managementRoutes(app: FastifyInstance) {
       const vehicleId = ids.vehicleByPlate.get(d.plate);
       // Situação de cada documento (CRLV, IPVA, licenciamento, seguro), para os cartões da tela.
       const items = Object.fromEntries((['crlv', 'ipva', 'licensing', 'insurance'] as const).map((k) => [k, deadlineStatus(d[k], A.today, cfg)]));
-      return { ...d, vehicleId, vehicleName: ids.vehicleNameByPlate.get(d.plate), usageControl: A.vehicles.some((v) => v.plate === d.plate), links: (vehicleId && byVehicle.get(vehicleId)?.links) || {},
+      return { ...d, vehicleId, vehicleName: ids.vehicleNameByPlate.get(d.plate), usageControl: A.vehicles.find((v) => v.plate === d.plate)?.usageControl !== false, links: (vehicleId && byVehicle.get(vehicleId)?.links) || {},
         insurer: (vehicleId && byVehicle.get(vehicleId)?.insurer) || null, policy: (vehicleId && byVehicle.get(vehicleId)?.policy) || null, items, alertDays: cfg.docDays };
     });
   });

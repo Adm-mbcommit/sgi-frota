@@ -134,8 +134,9 @@ Detran-SC publicar o calendário oficial e marque "Datas conferidas".
 Documentos sem vencimento (contrato de alienação/financiamento) guardam só o link do PDF (`links.alienation`).
 
 **Veículo só de documentos (sem controle de uso):** no cadastro, "Controle de uso" desmarcado (`vehicles.usage_control`
-= false). O veículo continua em Documentos e Multas, mas fica fora de viagens, abastecimentos, km, revisões por km,
-painel e checklist periódico. É o caso do **Virtus (TPQ6B05)**, que fica com o diretor e não usa o Comando de Bordo;
+= false). O veículo continua no painel (cartão só com a situação dos documentos), em Documentos e em Multas,
+mas fica fora de km, consumo, revisões por km, gráficos, quadro comparativo e checklist periódico.
+Os documentos vencidos ou a vencer de **todos** os veículos aparecem em "Ações necessárias" no painel. É o caso do **Virtus (TPQ6B05)**, que fica com o diretor e não usa o Comando de Bordo;
 a migração `0024_virtus_documentos` o cadastrou com CRLV 2026, apólice Zurich 1399331 (vigência até 15/07/2027)
 e contrato de alienação fiduciária (Porto Seguro Consórcios), todos com link para o PDF no Drive.
 

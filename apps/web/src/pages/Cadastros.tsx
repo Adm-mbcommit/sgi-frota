@@ -28,7 +28,7 @@ export function Veiculos() {
       {dash.data && <>
         <h2>Quadro comparativo</h2>
         <div className="tw"><table><thead><tr><th>Veículo</th><th>Placa</th><th>Viagens</th><th>Km</th><th>Litros</th><th>R$/km comb.</th><th>Ocorrências</th></tr></thead>
-          <tbody>{dash.data.vehicles.map((v) => <tr key={v.plate}><td>{v.name}</td><td className="n">{v.plate}</td><td className="n">{nf(v.trips)}</td><td className="n">{nf(v.km)}</td><td className="n">{nf(v.liters, 1)}</td><td className="n">{rs(v.fuelCostPerKm)}</td><td className="n">{nf(v.speedEvents)}</td></tr>)}</tbody></table></div>
+          <tbody>{dash.data.vehicles.filter((v) => v.usageControl !== false).map((v) => <tr key={v.plate}><td>{v.name}</td><td className="n">{v.plate}</td><td className="n">{nf(v.trips)}</td><td className="n">{nf(v.km)}</td><td className="n">{nf(v.liters, 1)}</td><td className="n">{rs(v.fuelCostPerKm)}</td><td className="n">{nf(v.speedEvents)}</td></tr>)}</tbody></table></div>
       </>}
       <h2>Cadastro</h2>
       {reg.data && <DataTable rows={reg.data} cols={[

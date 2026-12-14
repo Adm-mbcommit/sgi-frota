@@ -34,8 +34,8 @@ export async function loadFleetData(db: DB, orgId: string): Promise<LoadedFleet>
   const P = (id: string | null) => (id ? plateById.get(id) ?? null : null);
   const N = (id: string | null) => (id ? nameById.get(id) ?? null : null);
   const data: FleetData = {
-    // Veículos sem controle de uso (só documentos) ficam fora de km, consumo, revisões e painel.
-    vehicles: vs.filter((v) => v.usageControl).map((v) => ({ plate: v.plate, name: v.name, refKm: v.refKm, status: v.status })),
+    // Veículos sem controle de uso (só documentos) não têm viagens nem abastecimentos: o painel mostra só os documentos.
+    vehicles: vs.map((v) => ({ plate: v.plate, name: v.name, refKm: v.refKm, status: v.status, usageControl: v.usageControl })),
     trips: tr.map((t) => ({ id: t.id, company: t.company, plate: P(t.vehicleId), driver: N(t.driverId), driverRaw: t.driverRaw,
       startedAt: t.startedAt.getTime(), endedAt: t.endedAt?.getTime() ?? null, kmStart: t.kmStart, kmEnd: t.kmEnd, open: t.open, status: t.status })),
     fuel: fu.map((f) => ({ id: f.id, company: f.company, plate: P(f.vehicleId), driver: N(f.driverId), at: f.at.getTime(),

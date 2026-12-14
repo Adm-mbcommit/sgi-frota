@@ -3,7 +3,7 @@ export interface Problem { code: string; label: string }
 export interface VehicleSummary {
   plate: string; name: string; refKm: number; status: string; currentKm: number; lastUse: string | null; kmPerDay: number;
   trips: number; km: number; liters: number; fuelCost: number; kml: number | null; fuelCostPerKm: number | null;
-  speedEvents: number; maxSpeed: number; maintenance: string; docs: string | null;
+  speedEvents: number; maxSpeed: number; maintenance: string; docs: string | null; usageControl?: boolean;
 }
 export interface PlanItem {
   id: string; plate: string; vehicleId: string; vehicleName: string; item: string; intervalKm: number | null; intervalMonths: number | null;
