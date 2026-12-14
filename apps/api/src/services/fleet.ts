@@ -12,7 +12,10 @@ export async function loadConfig(db: DB, orgId: string): Promise<FleetConfig> {
   return { ...DEFAULT_CONFIG, ...settings, empresa: o?.companyLabel ?? DEFAULT_CONFIG.empresa, postos: st.map((x) => x.name) };
 }
 
-export interface LoadedFleet { data: FleetData; ids: { vehicleByPlate: Map<string, string>; plateById: Map<string, string>; driverByName: Map<string, string> } }
+export interface LoadedFleet {
+  data: FleetData;
+  ids: { vehicleByPlate: Map<string, string>; plateById: Map<string, string>; driverByName: Map<string, string>; vehicleNameByPlate: Map<string, string> };
+}
 
 export async function loadFleetData(db: DB, orgId: string): Promise<LoadedFleet> {
   const [vs, ds, tr, fu, sp, pl, dc, cs, ck] = await Promise.all([
@@ -31,7 +34,8 @@ export async function loadFleetData(db: DB, orgId: string): Promise<LoadedFleet>
   const P = (id: string | null) => (id ? plateById.get(id) ?? null : null);
   const N = (id: string | null) => (id ? nameById.get(id) ?? null : null);
   const data: FleetData = {
-    vehicles: vs.map((v) => ({ plate: v.plate, name: v.name, refKm: v.refKm, status: v.status })),
+    // Veículos sem controle de uso (só documentos) não têm viagens nem abastecimentos: o painel mostra só os documentos.
+    vehicles: vs.map((v) => ({ plate: v.plate, name: v.name, refKm: v.refKm, status: v.status, usageControl: v.usageControl })),
     trips: tr.map((t) => ({ id: t.id, company: t.company, plate: P(t.vehicleId), driver: N(t.driverId), driverRaw: t.driverRaw,
       startedAt: t.startedAt.getTime(), endedAt: t.endedAt?.getTime() ?? null, kmStart: t.kmStart, kmEnd: t.kmEnd, open: t.open, status: t.status })),
     fuel: fu.map((f) => ({ id: f.id, company: f.company, plate: P(f.vehicleId), driver: N(f.driverId), at: f.at.getTime(),
@@ -44,7 +48,8 @@ export async function loadFleetData(db: DB, orgId: string): Promise<LoadedFleet>
     costs: cs.map((c) => ({ id: c.id, date: c.date, plate: P(c.vehicleId), category: c.category, description: c.description, supplier: c.supplier, amount: c.amount, notes: c.notes })),
     checklists: ck.map((c) => ({ at: c.at.getTime(), driver: N(c.driverId) })),
   };
-  return { data, ids: { vehicleByPlate: new Map(vs.map((v) => [v.plate, v.id])), plateById, driverByName: new Map(ds.map((d) => [d.name, d.id])) } };
+  return { data, ids: { vehicleByPlate: new Map(vs.map((v) => [v.plate, v.id])), plateById, driverByName: new Map(ds.map((d) => [d.name, d.id])),
+    vehicleNameByPlate: new Map(vs.map((v) => [v.plate, v.name])) } };
 }
 
 /** Período padrão: do dia 1 do mês anterior até hoje. */

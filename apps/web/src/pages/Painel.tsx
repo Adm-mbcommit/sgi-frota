@@ -2,27 +2,30 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
-import { fdt, nf, rs, STATUS_LABEL } from '../lib/format';
+import { fd, fdt, nf, rs, STATUS_LABEL } from '../lib/format';
 import { usePeriod } from '../lib/period';
 import type { Dashboard, PlanItem, VehicleSummary } from '../lib/types';
 import { Chip, Header, Kpi, Loading, PeriodPicker } from '../components/ui';
 import { Bars, StackChart } from '../components/charts';
 import { dueGroups, MaintenanceDialog } from './Manutencao';
+import { docAlerts, useDocuments } from './Cadastros';
 import { useAuth, WRITE } from '../lib/auth';
 
 export function VehicleCard({ v, worst }: { v: VehicleSummary; worst?: PlanItem }) {
   return (
     <article className="vc">
       <header><div><h3>{v.name}</h3><div className="plate">{v.plate}</div></div><div className="chips"><Chip s={v.status} /></div></header>
-      <div className="kv">
+      {v.usageControl === false
+        ? <div className="note" style={{ margin: 0 }}>Sem controle de uso (fica com a diretoria, sem Comando de Bordo): aqui só os documentos.</div>
+        : <div className="kv">
         <span>Km atual</span><b>{nf(v.currentKm)}</b>
         <span>Último uso</span><b>{fdt(v.lastUse)}</b>
         <span>Km no período</span><b>{nf(v.km)}</b>
         <span>Consumo</span><b>{v.kml ? nf(v.kml, 1) + ' km/L' : 'sem dado'}</b>
         <span>Combustível</span><b>{rs(v.fuelCost)}</b>
         <span>Maior velocidade</span><b>{nf(v.maxSpeed)} km/h</b>
-      </div>
-      <div className="chips"><Chip s={v.maintenance} label={'Manutenção: ' + (STATUS_LABEL[v.maintenance] ?? v.maintenance)} />{v.docs && <Chip s={v.docs} label={'Docs: ' + (STATUS_LABEL[v.docs] ?? v.docs)} />}</div>
+      </div>}
+      <div className="chips">{v.usageControl !== false && <Chip s={v.maintenance} label={'Manutenção: ' + (STATUS_LABEL[v.maintenance] ?? v.maintenance)} />}{v.docs && <Chip s={v.docs} label={'Docs: ' + (STATUS_LABEL[v.docs] ?? v.docs)} />}</div>
       {worst && <div className="note" style={{ margin: 0 }}>{worst.item}: {STATUS_LABEL[worst.status]}</div>}
     </article>
   );
@@ -33,7 +36,9 @@ export default function Painel() {
   const { can } = useAuth();
   const q = useQuery({ queryKey: ['dashboard', qs], queryFn: () => api<Dashboard>('/dashboard?' + qs) });
   const [reg, setReg] = useState<PlanItem[] | null>(null);
+  const docs = docAlerts(useDocuments().data);
   const d = q.data;
+  const used = d?.vehicles.filter((v) => v.usageControl !== false) ?? [];
   return (
     <>
       <Header title="Painel de gestão da frota" sub="Somente registros da empresa. Escolha o período dos indicadores:"
@@ -63,11 +68,12 @@ export default function Painel() {
             return <div key={'c' + name}><Chip s="CONFIRMAR" /><span><b>{name}</b> · {items.length} ite{items.length > 1 ? 'ns' : 'm'} para conferir: {items.map((p) => p.item).join(', ')} <Link className="btn sm" to="/frota/manutencao">Ver</Link></span></div>;
           })}
           {!d.alerts.length && <div><span>Nenhuma manutenção pendente.</span></div>}
+          {docs.map((x) => <div key={'d' + x.r.plate + x.k}><Chip s={x.it!.status} label={x.it!.status === 'ATRASADO' ? 'Vencido' : 'Vence logo'} /><span><b>{x.r.vehicleName}</b> · {x.label}{x.date && ` · ${x.it!.status === 'ATRASADO' ? 'venceu em' : 'vence em'} ${fd(x.date)}`} <Link className="btn sm" to="/frota/veiculos#documentos">Ver</Link></span></div>)}
           {d.openTasks.slice(0, 4).map((t) => <div key={t.id}><Chip s="ABERTO" /><span><b>{t.title}</b></span><p>{t.description}</p></div>)}
         </div>
         <div className="two">
-          <div><h2>Km rodados por mês</h2><div className="panel"><StackChart unit="km" data={d.monthlyKm} series={d.vehicles.map((v) => ({ key: v.plate, name: v.name }))} /></div></div>
-          <div><h2>Combustível por mês</h2><div className="panel"><StackChart data={d.monthlyFuel} series={d.vehicles.map((v) => ({ key: v.plate, name: v.name }))} /></div></div>
+          <div><h2>Km rodados por mês</h2><div className="panel"><StackChart unit="km" data={d.monthlyKm} series={used.map((v) => ({ key: v.plate, name: v.name }))} /></div></div>
+          <div><h2>Combustível por mês</h2><div className="panel"><StackChart data={d.monthlyFuel} series={used.map((v) => ({ key: v.plate, name: v.name }))} /></div></div>
         </div>
         <div className="two">
           <div><h2>Velocidade por motorista</h2><div className="panel"><Bars items={d.speedByDriver.map((x) => ({ label: x.driver, value: x.count }))} />

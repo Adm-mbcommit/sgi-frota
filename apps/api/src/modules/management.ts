@@ -175,13 +175,15 @@ export default async function managementRoutes(app: FastifyInstance) {
   /* ---- documentos ---- */
   app.get('/documents', read, async (req) => {
     const [{ analysis: A, ids, cfg }, rows] = await Promise.all([analyzeOrg(db, req.user.org),
-      db.select({ vehicleId: vehicleDocuments.vehicleId, links: vehicleDocuments.links }).from(vehicleDocuments).where(eq(vehicleDocuments.organizationId, req.user.org))]);
-    const links = new Map(rows.map((r) => [r.vehicleId, r.links ?? {}]));
+      db.select({ vehicleId: vehicleDocuments.vehicleId, links: vehicleDocuments.links, insurer: vehicleDocuments.insurer, policy: vehicleDocuments.policy })
+        .from(vehicleDocuments).where(eq(vehicleDocuments.organizationId, req.user.org))]);
+    const byVehicle = new Map(rows.map((r) => [r.vehicleId, r]));
     return A.docs.map((d) => {
       const vehicleId = ids.vehicleByPlate.get(d.plate);
       // Situação de cada documento (CRLV, IPVA, licenciamento, seguro), para os cartões da tela.
       const items = Object.fromEntries((['crlv', 'ipva', 'licensing', 'insurance'] as const).map((k) => [k, deadlineStatus(d[k], A.today, cfg)]));
-      return { ...d, vehicleId, vehicleName: A.vehicles.find((v) => v.plate === d.plate)?.name, links: (vehicleId && links.get(vehicleId)) || {}, items, alertDays: cfg.docDays };
+      return { ...d, vehicleId, vehicleName: ids.vehicleNameByPlate.get(d.plate), usageControl: A.vehicles.find((v) => v.plate === d.plate)?.usageControl !== false, links: (vehicleId && byVehicle.get(vehicleId)?.links) || {},
+        insurer: (vehicleId && byVehicle.get(vehicleId)?.insurer) || null, policy: (vehicleId && byVehicle.get(vehicleId)?.policy) || null, items, alertDays: cfg.docDays };
     });
   });
 
@@ -190,7 +192,7 @@ export default async function managementRoutes(app: FastifyInstance) {
     const b = parse(z.object({ crlv: isoDate.nullable(), ipva: isoDate.nullable(), licensing: isoDate.nullable(), insurance: isoDate.nullable(),
       insurer: z.string().nullable().optional(), policy: z.string().nullable().optional(), confirmed: z.boolean(),
       // links dos PDFs (Google Drive); vazio apaga o link
-      links: z.object(Object.fromEntries(['crlv', 'ipva', 'licensing', 'insurance'].map((k) => [k, z.union([z.literal(''), z.string().url().regex(/^https:\/\//, 'Use um link https')]).nullable().optional()]))).optional() }), req.body);
+      links: z.object(Object.fromEntries(['crlv', 'ipva', 'licensing', 'insurance', 'alienation'].map((k) => [k, z.union([z.literal(''), z.string().url().regex(/^https:\/\//, 'Use um link https')]).nullable().optional()]))).optional() }), req.body);
     const [v] = await db.select().from(vehicles).where(and(eq(vehicles.id, vehicleId), eq(vehicles.organizationId, req.user.org)));
     if (!v) throw notFound('Veículo');
     const [cur] = await db.select({ links: vehicleDocuments.links }).from(vehicleDocuments).where(eq(vehicleDocuments.vehicleId, vehicleId));

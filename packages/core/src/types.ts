@@ -6,6 +6,8 @@ export interface VehicleInput {
   /** Km de referência: âncora para rejeitar hodômetros digitados errado. */
   refKm: number;
   status: 'ATIVO' | 'PARALISADO' | 'INATIVO';
+  /** false = só documentos (sem Comando de Bordo): aparece no painel só com os documentos. Padrão: true. */
+  usageControl?: boolean;
 }
 
 export interface TripInput {

@@ -118,7 +118,7 @@ export default async function operationsRoutes(app: FastifyInstance) {
     return {
       ...U,
       vehicles: U.vehicles.map((v) => ({ ...v, name: name(v.plate), maxSpeedAt: iso(v.maxSpeedAt) })),
-      series: A.vehicles.map((v) => ({ key: v.plate, name: v.name })),
+      series: A.vehicles.filter((v) => v.usageControl !== false).map((v) => ({ key: v.plate, name: v.name })),
       places: Object.entries(U.places).map(([plate, list]) => ({ plate, name: name(plate), list: list.map((p) => ({ ...p, longest: { ...p.longest, at: iso(p.longest.at) } })) })),
       overnights: U.overnights.map((o) => ({ ...o, name: name(o.plate) })),
       longStops: U.longStops.map((s) => ({ ...s, name: name(s.plate), from: iso(s.from), to: iso(s.to) })),

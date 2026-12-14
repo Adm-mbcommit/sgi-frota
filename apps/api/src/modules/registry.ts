@@ -12,7 +12,7 @@ import { loadConfig } from '../services/fleet.js';
 const vehicleBody = z.object({
   plate: z.string().min(7).max(8).transform((s) => s.toUpperCase().replace(/[\s-]/g, '')),
   name: z.string().min(1), model: z.string().nullable().optional(), refKm: z.number().int().nonnegative(),
-  status: z.enum(['ATIVO', 'PARALISADO', 'INATIVO']).default('ATIVO'), aliases: z.array(z.string()).default([]), active: z.boolean().default(true),
+  status: z.enum(['ATIVO', 'PARALISADO', 'INATIVO']).default('ATIVO'), aliases: z.array(z.string()).default([]), usageControl: z.boolean().default(true), active: z.boolean().default(true),
 });
 const driverBody = z.object({
   name: z.string().min(2), aliases: z.array(z.string()).default([]), cnhNumber: z.string().nullable().optional(),
