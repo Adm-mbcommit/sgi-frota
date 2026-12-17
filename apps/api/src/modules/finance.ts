@@ -5,8 +5,8 @@
  * Os dados vêm da planilha "Mais Controle - Modelo API" (Google Planilhas). Um Apps Script na planilha (gerado na
  * tela Financeiro → Sincronização, chave em settings.finSyncTokenHash) envia as abas como JSON comprimido (gzip)
  * para POST /finance/sync, em dias úteis às 7h, 10h e 16h (e quando a usuária pede "Enviar agora").
- * Importação manual (POST /finance/import): a mesma planilha baixada em .xlsx ou o relatório "Financeiro - Pagamentos"
- * do Mais Controle. O navegador lê o .xlsx e envia as linhas em JSON comprimido (o arquivo pode passar do limite da Vercel).
+ * Importação manual (POST /finance/import): a mesma planilha baixada em .xlsx ou os relatórios "Financeiro - Pagamentos"
+ * e "Financeiro - Recebimentos" do Mais Controle. O navegador lê o .xlsx e envia as linhas em JSON comprimido (o arquivo pode passar do limite da Vercel).
  * Cada parcela fica guardada em finance_records (services/finance-store.ts), sem duplicar.
  * O painel é recalculado quando muda o dia (vencido/a vencer), a tela Contas × Empresa ou os dados.
  * Cada dia guarda um resumo em finance_daily.
@@ -15,7 +15,7 @@ import { gunzipSync } from 'node:zlib';
 import type { FastifyInstance } from 'fastify';
 import { and, desc, eq, like } from 'drizzle-orm';
 import { z } from 'zod';
-import { apiTabsToInput, computeFinance, defaultCompany, FIN_REQUIRED_TABS, financeSummary, localDate, parsePaymentsReport, type FinanceData, type FinInput } from '@sgi/core';
+import { apiTabsToInput, computeFinance, defaultCompany, FIN_REQUIRED_TABS, financeSummary, localDate, parsePaymentsReport, parseReceiptsReport, type FinanceData, type FinInput } from '@sgi/core';
 import type { DB } from '../db/client.js';
 import { auditLog, companies, financeAccounts, financeDaily, financeData, imports, organizations } from '../db/schema.js';
 import { loadFinance, migrateRaw, storeFinance, type StoreStats } from '../services/finance-store.js';
@@ -79,6 +79,7 @@ async function compute(db: DB, org: string, input: FinInput, today: string, over
 const importBody = z.discriminatedUnion('format', [
   z.object({ format: z.literal('planilha'), fileName: z.string().max(200).optional(), tabs: syncPayload.shape.tabs }),
   z.object({ format: z.literal('relatorio'), fileName: z.string().max(200).optional(), rows: z.array(z.array(cell)).max(200_000) }),
+  z.object({ format: z.literal('recebimentos'), fileName: z.string().max(200).optional(), rows: z.array(z.array(cell)).max(200_000) }),
 ]);
 
 export default async function financeRoutes(app: FastifyInstance) {
@@ -113,7 +114,7 @@ export default async function financeRoutes(app: FastifyInstance) {
     };
   });
 
-  /** Importação manual: planilha da API (.xlsx, todas as abas) ou relatório "Financeiro - Pagamentos", lidos no navegador. */
+  /** Importação manual: planilha da API (.xlsx, todas as abas) ou relatórios "Financeiro - Pagamentos" / "Recebimentos", lidos no navegador. */
   app.post('/finance/import', { ...adminOnly, bodyLimit: MAX_BODY }, async (req) => {
     const b = parse(importBody, parseJson(decodeBody(req.body)));
     const org = req.user.org;
@@ -123,6 +124,12 @@ export default async function financeRoutes(app: FastifyInstance) {
       const p = parseTabs({ tabs: b.tabs });
       stats = await storeFinance(db, org, apiTabsToInput(p.tabs), { full: true, source: 'PLANILHA', sheetUpdatedAt: null });
       kind = 'FIN_PLANILHA';
+    } else if (b.format === 'recebimentos') {
+      let rec;
+      try { rec = parseReceiptsReport(b.rows); } catch (e) { throw new HttpError(400, 'format', (e as Error).message); }
+      if (!rec.length) throw new HttpError(400, 'format', 'O relatório não tem parcelas.');
+      stats = await storeFinance(db, org, { rec }, { full: false, source: 'RELATORIO' });
+      kind = 'FIN_RECEBIMENTOS';
     } else {
       let pay;
       try { pay = parsePaymentsReport(b.rows); } catch (e) { throw new HttpError(400, 'format', (e as Error).message); }

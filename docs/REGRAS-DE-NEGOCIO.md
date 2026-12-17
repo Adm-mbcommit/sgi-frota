@@ -237,6 +237,10 @@ Regras em `packages/core/src/financeiro.ts`, portadas do `painel_data.py` valida
   Se o vencimento ou o valor de uma parcela mudar, a chave muda: a parcela antiga sai no próximo envio completo da
   planilha (o relatório sozinho não remove nada).
 - **Relatório "Financeiro - Pagamentos"**: com Data de Pagamento → paga (valor pago = Valor Total Pago); obra "-" = sem obra.
+- **Relatório "Financeiro - Recebimentos"**: com Data de Recebimento (ou Recebido = Sim) → recebida (valor = Total Recebido);
+  obra "-" = sem obra. Não traz o id do faturamento: a chave é cliente + documento (sem zeros à esquerda) + vencimento +
+  valor + obra (`recKeyBase`), e a parcela que já veio da planilha da API com a mesma chave é atualizada, sem duplicar.
+  Como o de Pagamentos, só acrescenta e atualiza.
 - **Datas e números da planilha**: aceita `AAAA-MM-DD` e `DD/MM/AAAA`; números `1500`, `167591,23` ou `1.234,56`.
 
 Números de referência do relatório de 03/12/2026 (para conferir o primeiro envio): a pagar em aberto R$ 6.088.956,88

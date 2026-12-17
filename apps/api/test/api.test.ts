@@ -567,8 +567,26 @@ d('API', () => {
     f = (await call('GET', '/finance', admin)).json();
     expect(f.data.payables.map((p: { supplier: string }) => p.supplier)).toEqual(['Madeireira']);
     expect(f.data.receivables).toEqual([]);
+    // relatório de Recebimentos: a fatura que veio da planilha (F500|1) é reconhecida pelo conteúdo e marcada como recebida
+    r = await imp({ format: 'planilha', tabs: { ...tabs,
+      'Faturamentos': [['id_faturamento', 'id_obra', 'cliente', 'numero_parcela', 'valor_parcela', 'data_vencimento', 'conta_bancaria', 'numero_documento'], ['500', '1', 'Prefeitura', '1', '10000', '2099-01-10', 'Banco Inter', '9']] } });
+    expect(r.json()).toMatchObject({ receber: { novos: 1 } });
+    const RH = ['Data de Vencimento', 'Data de Recebimento', 'Total da Parcela', 'Total Recebido', 'Recebido', 'Descrição', 'Nº Documento', 'Cliente', 'Obra', 'Conta Bancária'];
+    const rec = [RH,
+      ['10/01/2099', '2026-12-15', 10000, 10000, 'Sim', 'medição 1', '09', 'Prefeitura', 'Escola A', 'Banco Inter'],
+      ['20/02/2099', null, 5000, 0, 'Não', 'medição 2', '10', 'Prefeitura', 'Escola A', 'Banco Inter'],
+    ];
+    expect((await imp({ format: 'recebimentos', rows: [['x']] })).statusCode).toBe(400);
+    r = await imp({ format: 'recebimentos', fileName: 'Financeiro - Recebimentos.xlsx', rows: rec });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ kind: 'FIN_RECEBIMENTOS', receber: { lidos: 2, novos: 1, alterados: 1, removidos: 0 } });
+    expect((await imp({ format: 'recebimentos', rows: rec })).json()).toMatchObject({ receber: { novos: 0, alterados: 0, iguais: 2 } });
+    f = (await call('GET', '/finance', admin)).json();
+    // só a que está em aberto aparece em A receber (a 1ª foi recebida)
+    expect(f.data.receivables.map((x: { value: number }) => x.value)).toEqual([5000]);
+    expect(Number((await db.execute(sql`select count(*)::int as n from finance_records where kind = 'RECEBER' and key = 'F500|1' and data->>'receivedAt' = '2026-12-15'`)).rows[0].n)).toBe(1);
     const hist = (await call('GET', '/finance/imports', admin)).json();
-    expect(hist.map((h: { kind: string }) => h.kind)).toEqual(['FIN_PLANILHA', 'FIN_RELATORIO', 'FIN_RELATORIO', 'FIN_SYNC']);
+    expect(hist.map((h: { kind: string }) => h.kind)).toEqual(['FIN_RECEBIMENTOS', 'FIN_RECEBIMENTOS', 'FIN_PLANILHA', 'FIN_PLANILHA', 'FIN_RELATORIO', 'FIN_RELATORIO', 'FIN_SYNC']);
   });
   it('multas: cadastra, lê a planilha de controle e marca como paga quando some do DETRAN', async () => {
     const fine = { vehicleId, autoNumber: 'N005395591', description: 'Lâmpada queimada', occurredOn: '2026-06-26', amount: 130.16, defenseDeadline: '2026-08-21', status: 'ABERTA' };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountGroup, companySummary, groupColumns, keyIndicators, monthlyByAccount, weeklyAgenda, apiTabsToInput, brDate, brNumber, cashFlow, companyOf, computeFinance, isPaymentsReport, parsePaymentsReport, financeSummary, monthlyPivot, overdueSuppliers, payDay, paymentAgenda, supplierKind, type FinTabs } from '../src/financeiro.js';
+import { accountGroup, companySummary, groupColumns, keyIndicators, monthlyByAccount, weeklyAgenda, apiTabsToInput, brDate, brNumber, cashFlow, companyOf, computeFinance, isPaymentsReport, isReceiptsReport, parsePaymentsReport, parseReceiptsReport, recKeyBase, financeSummary, monthlyPivot, overdueSuppliers, payDay, paymentAgenda, supplierKind, type FinTabs } from '../src/financeiro.js';
 
 const BASE = '2026-12-03'; // quinta-feira
 
@@ -160,3 +160,22 @@ describe('Financeiro', () => {
   });
 });
 
+
+describe('Relatório "Financeiro - Recebimentos"', () => {
+  const H = ['Data de Vencimento', 'Data de Recebimento', 'Data do Lançamento', 'Total da Parcela', 'Total Recebido', 'Total em Aberto', 'Recebido', 'Descrição', 'Nº Documento', 'Cliente', 'Obra', 'Conta Bancária'];
+  it('reconhece e lê as parcelas, recebidas ou não', () => {
+    expect(isReceiptsReport(H)).toBe(true);
+    expect(isPaymentsReport(H)).toBe(false);
+    const r = parseReceiptsReport([H,
+      ['30/12/2026', '2026-12-15', '30/11/2026', 11710.79, 11710.79, 0, 'Sim', 'NF reajuste', '860', 'IFSC', 'TUBARÃO - IFSC ', 'Banco Unicred'],
+      ['11/01/2027', null, '11/12/2026', '70.365,66', 0, 70365.66, 'Não', '6ª medição', '09', 'Prefeitura', '-', 'Banco Sicoob'],
+      [null, null, null, null, null, null, null, null, null, null, null, null],
+    ]);
+    expect(r).toHaveLength(2);
+    expect(r[0]).toMatchObject({ client: 'IFSC', invoice: '860', job: 'TUBARÃO - IFSC', due: '2026-12-30', value: 11710.79, receivedAt: '2026-12-15', received: 11710.79 });
+    expect(r[1]).toMatchObject({ job: '', due: '2027-01-11', value: 70365.66, receivedAt: null, received: 0 });
+    // documento com zero à esquerda tem a mesma chave que o número da planilha
+    expect(r[1].key).toBe(recKeyBase({ ...r[1], invoice: '9' }));
+    expect(() => parseReceiptsReport([['a']])).toThrow(/Recebimentos/);
+  });
+});
