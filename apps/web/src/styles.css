@@ -262,7 +262,7 @@ button.day-item.sel{outline:2px solid var(--accent)}
 .dr-field:hover,.dr-field.open{border-color:var(--accent)}
 .dr-field:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .dr-arrow{color:var(--muted)}
-.dr-pop{position:absolute;z-index:50;top:calc(100% + 6px);left:0;display:flex;gap:0;background:color-mix(in srgb,var(--surface) 96%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.28);overflow:hidden}
+.dr-pop{position:absolute;z-index:50;top:calc(100% + 6px);left:0;display:flex;gap:0;background:var(--surface);color:var(--fg);text-align:left;font-weight:400;text-transform:none;letter-spacing:normal;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.28);overflow:hidden}
 .dr-presets{display:flex;flex-direction:column;gap:2px;padding:12px 8px;border-right:1px solid var(--line);min-width:128px}
 .dr-preset{all:unset;cursor:pointer;font-size:12.5px;padding:7px 10px;border-radius:6px;color:var(--fg)}
 .dr-preset:hover{background:color-mix(in srgb,var(--accent) 14%,transparent)}
@@ -273,7 +273,7 @@ button.day-item.sel{outline:2px solid var(--accent)}
 .dr-btn{all:unset;cursor:pointer;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;font-size:18px;color:var(--fg)}
 .dr-btn:hover{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .dr-months{display:flex;gap:22px}
-.dr-title{text-align:center;font-weight:600;font-size:13px;margin-bottom:6px}
+.dr-title{text-align:center;font-weight:700;font-size:15px;color:var(--fg);margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .dr-grid{display:grid;grid-template-columns:repeat(7,34px);row-gap:2px}
 .dr-wd{font-size:10.5px;color:var(--muted);text-align:center;padding:4px 0;font-weight:600}
 .dr-day{all:unset;box-sizing:border-box;cursor:pointer;height:32px;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-family:var(--mono);color:var(--fg)}
