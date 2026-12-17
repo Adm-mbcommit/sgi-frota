@@ -313,6 +313,51 @@ export function parsePaymentsReport(rows: unknown[][]): PayRecord[] {
   return withKeys<PayRecord>(out, payKeyBase);
 }
 
+const RECEIPT_COLS = ['DATA DE VENCIMENTO', 'DATA DE RECEBIMENTO', 'TOTAL DA PARCELA', 'TOTAL RECEBIDO', 'CLIENTE'];
+
+/** O arquivo é o relatório "Financeiro - Recebimentos" do Mais Controle? (pela 1ª linha) */
+export const isReceiptsReport = (head: unknown[]) => { const h = head.map(normHead); return RECEIPT_COLS.every((c) => h.includes(c)); };
+
+/**
+ * Chave de uma parcela a receber pelo conteúdo: cliente, documento (sem zeros à esquerda), vencimento, valor e obra.
+ * O relatório "Financeiro - Recebimentos" não traz o id do faturamento; na importação, a parcela que já veio da
+ * planilha da API (chave "F<id>") é reconhecida por esta chave e atualizada, sem duplicar.
+ */
+export const recKeyBase = (r: Omit<RecRecord, 'key'>) =>
+  ['R', normKey(r.client), normKey(r.invoice).replace(/^0+(?=\d)/, ''), r.due ?? '', r.value.toFixed(2), normKey(r.job)].join('|');
+
+/**
+ * Lê o relatório "Financeiro - Recebimentos" exportado do Mais Controle (1ª linha = cabeçalho).
+ * Com "Data de Recebimento" (ou Recebido = Sim), a parcela entra como recebida. A obra "-" vira "sem obra".
+ */
+export function parseReceiptsReport(rows: unknown[][]): RecRecord[] {
+  const h = (rows[0] ?? []).map(normHead);
+  if (!isReceiptsReport(rows[0] ?? [])) throw new Error('Não parece o relatório "Financeiro - Recebimentos" do Mais Controle (faltam as colunas Data de Vencimento, Data de Recebimento, Total da Parcela, Total Recebido e Cliente).');
+  const col = (n: string) => h.indexOf(normHead(n));
+  const c = {
+    due: col('Data de Vencimento'), receivedAt: col('Data de Recebimento'), value: col('Total da Parcela'), received: col('Total Recebido'),
+    done: col('Recebido'), description: col('Descrição'), invoice: col('Nº Documento'), client: col('Cliente'), job: col('Obra'), account: col('Conta Bancária'),
+  };
+  const get = (r: unknown[], i: number) => (i < 0 ? null : (r[i] ?? null) as FinCell);
+  const out: Omit<RecRecord, 'key'>[] = [];
+  for (const r of rows.slice(1)) {
+    if (!r || r.every((x) => x == null || x === '')) continue;
+    const value = brNumber(get(r, c.value));
+    if (value == null) continue;
+    const due = brDate(get(r, c.due));
+    const received = brNumber(get(r, c.received)) ?? 0;
+    const done = normHead(get(r, c.done)) === 'SIM';
+    const receivedAt = brDate(get(r, c.receivedAt)) ?? (done ? due : null);
+    const jobRaw = txt(get(r, c.job));
+    out.push({
+      client: txt(get(r, c.client)), description: txt(get(r, c.description)), invoice: txt(get(r, c.invoice)),
+      job: jobRaw === '-' ? '' : jobRaw, account: txt(get(r, c.account)), due, value,
+      receivedAt: received > 0 || done ? receivedAt : null, received: received > 0 || done ? received : 0,
+    });
+  }
+  return withKeys<RecRecord>(out, recKeyBase);
+}
+
 /* ---------- cálculo ---------- */
 
 const isModel = (name: string) => name.startsWith('[Obra Modelo]');

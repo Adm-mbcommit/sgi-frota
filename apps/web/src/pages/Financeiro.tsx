@@ -609,46 +609,57 @@ export function FinSync() {
 
 interface KindStats { lidos: number; novos: number; alterados: number; iguais: number; removidos: number }
 interface FinImport { id: string; kind: string; fileName: string | null; at: string; stats: { pagar?: KindStats; receber?: KindStats } | null }
-const IMPORT_KIND: Record<string, string> = { FIN_SYNC: 'Envio automático', FIN_PLANILHA: 'Planilha (manual)', FIN_RELATORIO: 'Relatório Pagamentos (manual)' };
+const IMPORT_KIND: Record<string, string> = { FIN_SYNC: 'Envio automático', FIN_PLANILHA: 'Planilha (manual)', FIN_RELATORIO: 'Relatório Pagamentos (manual)', FIN_RECEBIMENTOS: 'Relatório Recebimentos (manual)' };
 const statsText = (s?: KindStats) => (s ? `${nf(s.novos)} novas · ${nf(s.alterados)} atualizadas · ${nf(s.iguais)} iguais${s.removidos ? ` · ${nf(s.removidos)} saíram do Mais Controle` : ''}` : '—');
 
-/** Importação manual: planilha da API (.xlsx) ou relatório "Financeiro - Pagamentos"; o arquivo é lido no navegador. */
+type ImportResult = FinImport['stats'] & { kind: string; fileName: string };
+
+/**
+ * Importação manual: planilha da API (.xlsx) ou relatórios "Financeiro - Pagamentos" e "Financeiro - Recebimentos".
+ * Aceita vários arquivos de uma vez; cada um é lido no navegador e enviado separadamente.
+ */
 function FinImportPanel() {
   const qc = useQueryClient();
   const hist = useQuery({ queryKey: ['fin-imports'], queryFn: () => api<FinImport[]>('/finance/imports') });
-  const [step, setStep] = useState(''); const [err, setErr] = useState(''); const [last, setLast] = useState<FinImport['stats'] & { kind: string } | null>(null);
-  const run = async (file: File) => {
-    setErr(''); setLast(null);
-    try {
-      setStep('Lendo o arquivo…');
-      const payload = await readFinanceFile(file);
-      setStep(payload.format === 'planilha' ? 'Enviando a planilha completa…' : 'Enviando o relatório de pagamentos…');
-      const body = await gzipJson(payload);
-      const r = await api<FinImport['stats'] & { kind: string }>('/finance/import', { method: 'POST', body, headers: { 'content-type': 'application/octet-stream' } });
-      setLast(r);
-      await Promise.all([qc.invalidateQueries({ queryKey: ['finance'] }), qc.invalidateQueries({ queryKey: ['fin-imports'] })]);
-    } catch (e) { setErr((e as Error).message); }
-    finally { setStep(''); }
+  const [step, setStep] = useState(''); const [errs, setErrs] = useState<string[]>([]); const [done, setDone] = useState<ImportResult[]>([]);
+  const run = async (files: File[]) => {
+    setErrs([]); setDone([]);
+    const ok: ImportResult[] = [], bad: string[] = [];
+    for (const [i, file] of files.entries()) {
+      const n = files.length > 1 ? ` (${i + 1} de ${files.length})` : '';
+      try {
+        setStep(`Lendo ${file.name}${n}…`);
+        const payload = await readFinanceFile(file);
+        setStep(`Enviando ${file.name}${n}…`);
+        const body = await gzipJson(payload);
+        const r = await api<FinImport['stats'] & { kind: string }>('/finance/import', { method: 'POST', body, headers: { 'content-type': 'application/octet-stream' } });
+        ok.push({ ...r, fileName: file.name });
+      } catch (e) { bad.push(`${file.name}: ${(e as Error).message}`); }
+      setDone([...ok]); setErrs([...bad]);
+    }
+    setStep('');
+    await Promise.all([qc.invalidateQueries({ queryKey: ['finance'] }), qc.invalidateQueries({ queryKey: ['fin-imports'] })]);
   };
   return (
     <>
       <h2>Importar arquivo</h2>
       <div className="panel" style={{ maxWidth: 860 }}>
-        <p style={{ marginTop: 0 }} className="note">Aceita dois arquivos (.xlsx). O SGI reconhece qual é pelo conteúdo:</p>
+        <p style={{ marginTop: 0 }} className="note">Aceita os arquivos abaixo (.xlsx), vários de uma vez. O SGI reconhece cada um pelo conteúdo:</p>
         <ul className="note" style={{ lineHeight: 1.6 }}>
           <li><b>Planilha "Mais Controle - Modelo API"</b>: no Google Planilhas, <b>Arquivo → Fazer download → Microsoft Excel (.xlsx)</b>. Traz tudo (a pagar, a receber, obras, propostas). As parcelas que não estão mais nela saem do painel, mas continuam guardadas.</li>
           <li><b>Relatório "Financeiro - Pagamentos"</b> exportado do Mais Controle em Excel. Traz só contas a pagar: acrescenta as parcelas novas e atualiza as que mudaram (pagas, vencimento, valor), sem apagar nada.</li>
+          <li><b>Relatório "Financeiro - Recebimentos"</b> exportado do Mais Controle em Excel. Traz as contas a receber: acrescenta as novas e marca as recebidas, sem apagar nada.</li>
         </ul>
         <p className="note">Pode importar o mesmo arquivo quantas vezes quiser: cada parcela é guardada uma vez só.</p>
         <label className="btn pri" style={{ cursor: step ? 'wait' : 'pointer' }}>
-          {step || 'Escolher arquivo .xlsx'}
-          <input type="file" accept=".xlsx" hidden disabled={!!step} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void run(f); }} />
+          {step || 'Escolher arquivos .xlsx'}
+          <input type="file" accept=".xlsx" multiple hidden disabled={!!step} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void run(f); }} />
         </label>
-        {err && <div className="err">{err}</div>}
-        {last && <div className="banner" style={{ marginTop: 12, background: 'var(--ok-bg)', color: 'var(--ok)' }}>
-          ✅ <b>{IMPORT_KIND[last.kind] ?? 'Importado'}</b>. A pagar: {statsText(last.pagar)}{last.receber && <> · A receber: {statsText(last.receber)}</>}.{' '}
+        {errs.map((m) => <div key={m} className="err">{m}</div>)}
+        {done.map((d) => <div key={d.fileName} className="banner" style={{ marginTop: 12, background: 'var(--ok-bg)', color: 'var(--ok)' }}>
+          ✅ <b>{d.fileName}</b> ({IMPORT_KIND[d.kind] ?? 'importado'}).{d.pagar && <> A pagar: {statsText(d.pagar)}.</>}{d.receber && <> A receber: {statsText(d.receber)}.</>}{' '}
           <Link to="/financeiro">Ver o painel</Link>
-        </div>}
+        </div>)}
       </div>
       {!!hist.data?.length && <>
         <h2>Últimas importações</h2>

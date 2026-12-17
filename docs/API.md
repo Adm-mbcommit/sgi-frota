@@ -82,7 +82,7 @@ Feriados nacionais são calculados no front (`nationalHolidays` do `@sgi/core`, 
 | Método | Rota | Perfil | Observação |
 |---|---|---|---|
 | GET | /finance | ADMIN | `{empty}` sem dados; senão `{data: FinanceData, companies, receivedAt, sheetUpdatedAt, previous}`. `FinanceData` (core `computeFinance`): `payables`, `receivables`, `history`, `jobs`, `proposals`, `accounts`, `global`, `counts`, `base` |
-| POST | /finance/import | ADMIN | Corpo `application/octet-stream` (JSON comprimido): `{format: 'planilha', fileName, tabs}` ou `{format: 'relatorio', fileName, rows}` (linhas do relatório "Financeiro - Pagamentos", 1ª = cabeçalho). Devolve `{kind, pagar: {lidos, novos, alterados, iguais, removidos}, receber?}` |
+| POST | /finance/import | ADMIN | Corpo `application/octet-stream` (JSON comprimido): `{format: 'planilha', fileName, tabs}`, `{format: 'relatorio', fileName, rows}` (relatório "Financeiro - Pagamentos", 1ª linha = cabeçalho) ou `{format: 'recebimentos', fileName, rows}` (relatório "Financeiro - Recebimentos"). Devolve `{kind, pagar?: {lidos, novos, alterados, iguais, removidos}, receber?}` |
 | GET | /finance/imports | ADMIN | Últimas 50 importações do Financeiro (`imports` com tipo `FIN_*`) |
 | PUT | /finance/accounts | ADMIN | `{account, company}` define a empresa da conta; `company: null` volta para a regra padrão |
 | GET | /finance/sync | ADMIN | `{configured, createdAt, lastCheckAt, lastImportAt}` |

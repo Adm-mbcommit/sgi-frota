@@ -3,11 +3,14 @@
  * - Chave única por organização + tipo (PAGAR/RECEBER) + key (@sgi/core: payKeyBase / id do faturamento).
  * - Registro novo é inserido; mudou (hash diferente) é atualizado; igual não é regravado.
  * - Importação completa (planilha da API): o que não veio é marcado como removido (`removed_at`), sem apagar.
- *   Relatório "Financeiro - Pagamentos": só acrescenta e atualiza (pode ser um recorte por período ou situação).
+ *   Relatórios "Financeiro - Pagamentos" e "Financeiro - Recebimentos": só acrescentam e atualizam (podem ser um
+ *   recorte por período ou situação).
+ * - A receber vindo do relatório (sem id do faturamento): a parcela que já existe com a chave da planilha ("F<id>")
+ *   é reconhecida pelo conteúdo (recKeyBase) e atualizada, sem duplicar.
  */
 import { gunzipSync } from 'node:zlib';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { apiTabsToInput, type FinInput, type FinTabs, type PayRecord, type RecRecord } from '@sgi/core';
+import { apiTabsToInput, recKeyBase, type FinInput, type FinTabs, type PayRecord, type RecRecord } from '@sgi/core';
 import type { DB } from '../db/client.js';
 import { financeData, financeRecords, financeTabs } from '../db/schema.js';
 import { sha256 } from './settings.js';
@@ -24,6 +27,7 @@ async function storeKind(db: DB, org: string, kind: 'PAGAR' | 'RECEBER', list: (
   const cur = await db.select({ key: financeRecords.key, hash: financeRecords.hash, removedAt: financeRecords.removedAt })
     .from(financeRecords).where(and(eq(financeRecords.organizationId, org), eq(financeRecords.kind, kind)));
   const have = new Map(cur.map((c) => [c.key, c]));
+  if (kind === 'RECEBER' && source === 'RELATORIO') list = await matchReceipts(db, org, list as RecRecord[]);
   const st: KindStats = { lidos: list.length, novos: 0, alterados: 0, iguais: 0, removidos: 0 };
   const now = new Date();
   const write: (typeof financeRecords.$inferInsert)[] = [];
@@ -52,6 +56,25 @@ async function storeKind(db: DB, org: string, kind: 'PAGAR' | 'RECEBER', list: (
     }
   }
   return st;
+}
+
+/** Troca a chave das parcelas a receber do relatório pela chave da parcela igual (pelo conteúdo) que já está guardada. */
+async function matchReceipts(db: DB, org: string, list: RecRecord[]): Promise<RecRecord[]> {
+  const cur = await db.select({ key: financeRecords.key, data: financeRecords.data, removedAt: financeRecords.removedAt })
+    .from(financeRecords).where(and(eq(financeRecords.organizationId, org), eq(financeRecords.kind, 'RECEBER')));
+  const byBase = new Map<string, string[]>();
+  // as que estão valendo primeiro
+  for (const c of [...cur].sort((a, b) => Number(!!a.removedAt) - Number(!!b.removedAt))) {
+    const b = recKeyBase(c.data as unknown as RecRecord);
+    (byBase.get(b) ?? byBase.set(b, []).get(b)!).push(c.key);
+  }
+  const taken = new Set<string>();
+  return list.map((r) => {
+    const k = byBase.get(recKeyBase(r))?.find((x) => !taken.has(x));
+    if (!k) return r;
+    taken.add(k);
+    return { ...r, key: k };
+  });
 }
 
 /** Grava uma importação. `full` = a planilha da API (traz tudo); o relatório só acrescenta e atualiza. */
